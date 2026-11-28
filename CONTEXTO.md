@@ -90,3 +90,15 @@ pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
   Plano: terminar o download local e depois enviar ao NPAD com
   `rsync -a --partial --info=progress2 --exclude='.cache' ~/geonamebase_raw/ USER@HOST:destino/`
   numa única sessão (o acesso do usuário ao NPAD dura 30 min). Endereço/usuário/cota do NPAD ainda a confirmar.
+
+## Estado em 2026-11-28 (fim do dia)
+- Dataset completo no NPAD em `~/geonamebase_raw` (rsync). 99.927 imagens, 90 classes muito desbalanceadas (32 a 9.999).
+- Desenho: dataset completo, 512 px, CNN própria (4,77 M) × ViT patch 32, 9 blocos, dropout 0 (4,66 M).
+  Critério: parâmetros equilibrados; diferença de custo de cálculo é resultado. Acurácia geral + balanceada.
+- `gpu-8-h100` em manutenção. Sonda na `gpu-4-h200` (gpunode5, 2× Xeon Gold 6548N, Intel):
+  RAPL legível por usuário (pacotes + DRAM), perf não, SLURM com AcctGatherEnergyType=rapl (nível do nó).
+- GPU: medida pelo NVML (por placa, imune a vizinhos). CPU: RAPL é do nó compartilhado →
+  metodologia nova: janelas de base antes/entre/depois do treino + squeue a cada 60 s para validar,
+  calibração por pulsos (W por vCPU ocupada) e CCF genérico como referência.
+- Próximo: no NPAD, venv com `requirements.txt` (torch 2.14.1+cu126, driver 560.35), `sbatch teste_h200.sbatch`
+  (smoke test + teste da metodologia de CPU), trazer `teste_h200_<job>/` para validar os CSVs.
