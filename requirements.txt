@@ -1,9 +1,25 @@
-torch==2.15.0
+# Ambiente do treino no NPAD (gpu-4-h200 / gpu-8-h100). Python 3.12.
+#   python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+#   (com uv: uv pip install -r requirements.txt --index-strategy unsafe-best-match)
+#
+# PyTorch vem do índice CUDA 12.6: o driver dos nós (560.35) suporta até CUDA 12.6.
+# O 2.14.1 é a versão mais nova publicada para cu126 (o 2.15 local é cu132 e não roda nesse driver).
+--index-url https://download.pytorch.org/whl/cu126
+--extra-index-url https://pypi.org/simple
+
+# treino (train.py, preprocess.py)
+torch==2.14.1+cu126   # o sufixo +cu126 obriga a usar o índice CUDA 12.6 (sem ele o PyPI pode entregar o build CUDA 13)
 numpy==2.5.5
 pillow==13.0.0
+
+# telemetria de energia (telemetria.py)
 psutil==7.2.2
 nvidia-ml-py==13.615.71
+
+# análise (analise_energia.py, analise_comparativa.py)
 pyyaml==6.0.4
 pandas==3.1.1
 matplotlib==3.11.2
+
+# download do dataset (opcional se ele já foi copiado com rsync)
 huggingface_hub==2.5.0
