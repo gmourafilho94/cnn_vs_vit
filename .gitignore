@@ -32,6 +32,7 @@ __pycache__/
 
 # Saídas de testes locais
 teste_local/
+teste_h200_local*/
 telemetria/
 sonda_energia_local*.txt
 calibracao_cpu_local*.csv
