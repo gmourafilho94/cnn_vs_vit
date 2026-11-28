@@ -23,7 +23,9 @@ MODELO=${MODELO:-cnn}
 
 mkdir -p logs ${SAIDA}
 
-# (carregue aqui o ambiente Python do NPAD: module load ... / source venv/bin/activate)
+# Ambiente Python. No NPAD: ajuste VENV (ou troque por "module load ...").
+VENV=${VENV:-$HOME/projeto_cnn/.venv}
+[ -f "${VENV}/bin/activate" ] && source "${VENV}/bin/activate"
 
 # Telemetria de hardware a cada 1 s. Registra todas as GPUs visíveis com o UUID;
 # o run_<modelo>_<seed>_meta.json diz qual UUID é a deste treino. Se outras GPUs aparecerem,

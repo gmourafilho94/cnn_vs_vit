@@ -24,7 +24,8 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 | Dataset | [`updatebao/geonamebase_1`](https://huggingface.co/datasets/updatebao/geonamebase_1): 99.927 imagens 1024×1024 RGB (96.224 JPEG + 3.703 PNG), 90 classes (`geo10_1` … `geo99_1`), ~13,5 GB |
 | Divisão | Estratificada por classe: 90% treino / 10% validação, com semente fixa (`--seed-divisao 42`) igual em todas as execuções |
 | Entrada | 512×512, pré-processada uma vez em `uint8` |
-| Modelos | CNN própria × ViT, ambos implementados e treinados do zero, sem pesos pré-treinados |
+| Modelos | CNN própria (4,77 M parâmetros) × ViT (4,66 M), implementados e treinados do zero, sem pesos pré-treinados |
+| Critério de equilíbrio | **Número de parâmetros igual (±3%)**. O custo de cálculo por imagem pode diferir: isso é resultado, não algo a corrigir |
 | Fase medida | Somente o treino |
 | Repetições | 10 seeds por modelo (0–9) |
 | Infraestrutura | [NPAD/UFRN](https://npad.ufrn.br/npad/hardware), partição `gpu-8-h100` (2× AMD EPYC 9654, 3 TB RAM, 8× NVIDIA H100 80 GB SXM5), via SLURM, 1 GPU por execução |
@@ -36,7 +37,10 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 | Arquivo | Papel |
 |---|---|
 | `preprocess.py` | Roda **uma vez** fora da medição: redimensiona todas as imagens e salva `imagens_<RES>.npy` (uint8), `rotulos.npy` e `classes.txt` |
-| `train.py` | Treino com telemetria por época |
+| `train.py` | Treino dos dois modelos (`--modelo cnn` ou `vit`) com telemetria por época |
+| `telemetria.py` | Telemetria de energia a 1 s, fronteiras de fase e metadados do nó |
+| `analise_energia.py` | Energia (CCF + GPU) a partir dos dados brutos, comparada ao NVML |
+| `simular_no.sh` | Simula localmente a alocação de um nó do SLURM e roda o pipeline inteiro |
 | `treino.sbatch` | Ponto de entrada no SLURM (`sbatch treino.sbatch`); também roda localmente com `bash treino.sbatch` e variáveis de ambiente |
 | `configs/energy.yaml` | Constantes de energia e carbono, usadas só na análise |
 | `docs/metodologia_energia.md` | Fórmulas, constantes e fontes do cálculo de energia e carbono |
@@ -67,7 +71,19 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 
 Cerca de **4,7 M parâmetros**. O stem com stride 2 faz a entrada de 512 custar na GPU o mesmo que 256 com stride 1, mas preserva o detalhe das imagens "próximas", que se perde ao reduzir para 256.
 
-**ViT:** a definir a partir da implementação do outro integrante. Requisito: mesma entrada (512×512), mesmos dados e mesma receita abaixo.
+**ViT** (`--modelo vit`), a partir da implementação do outro integrante:
+
+| Componente | Detalhe |
+|---|---|
+| Patch embedding | Conv 32×32 com stride 32 → 16 × 16 = **256 tokens** de dimensão 192 |
+| Token de classe + posição | `[CLS]` aprendido e embedding posicional aprendido (257 × 192) |
+| Encoder | **9 blocos** *pre-norm*: LN → atenção (3 cabeças) → residual; LN → MLP (192→768→192, GELU) → residual |
+| Cabeça | LN → Linear(192, 90) aplicado ao `[CLS]` |
+| Dropout | 0 (a CNN também não tem regularização extra) |
+
+Cerca de **4,66 M parâmetros**. O original tinha 6 blocos (3,33 M, 30% a menos que a CNN); a profundidade subiu para 9 só para equilibrar os parâmetros. Patch, dropout e profundidade são argumentos (`--patch`, `--dropout`, `--profundidade`).
+
+**Por que as diferenças vêm do dataset e da arquitetura:** com capacidade (parâmetros), dados e receita iguais, o que sobra é como cada arquitetura lida com este dataset: classes muito desbalanceadas (32 a 9.999 imagens) e atalhos visuais (textos, alimentos, figuras humanas).
 
 **Receita idêntica para os dois:**
 
@@ -86,11 +102,13 @@ Cerca de **4,7 M parâmetros**. O stem com stride 2 faz a entrada de 512 custar 
 
 - **Job array** com uma tarefa por execução, 1 GPU cada, rodando **uma por vez** (`%1`) para que nenhuma interfira na medição da outra.
 - Com os dois modelos, as tarefas serão **intercaladas** (cnn s0, vit s0, cnn s1, …), para que variações ao longo do tempo afetem os dois igualmente.
-- Hoje o `treino.sbatch` cobre só a CNN (`--array=0-9%1`).
+- Hoje o `treino.sbatch` recebe o modelo pela variável `MODELO`; o mapeamento do índice do array para (modelo, seed) intercalados ainda falta.
 
 ### Etapa 4: análise e comparação
 
 Energia total e por componente, energia por época e por imagem, curva de acurácia × energia acumulada, CO₂e e a comparação entre a estimativa do CCF e a medição real da GPU.
+
+Como as classes são muito desbalanceadas (as 5 maiores somam 40% das imagens), a acurácia é reportada de duas formas: **geral** e **balanceada** (média do acerto de cada classe).
 
 ## Como será feita a medição
 
@@ -104,14 +122,19 @@ A medição segue o método do artigo de referência, que **estima** a energia a
 
 | Fonte | O quê | Situação |
 |---|---|---|
-| `run_<seed>_epocas.csv` | Por época: tempo total, tempo esperando dados, tempo de cálculo, img/s, perda e acurácia de treino e validação, memória máxima da GPU | Implementado |
-| `run_<seed>_meta.json` | Argumentos, host, IDs do SLURM, GPU e UUID, versões, nº de parâmetros, tempo total, acurácia final | Implementado |
-| `run_<seed>_gpu.csv` | `nvidia-smi` a cada 1 s: uso, memória, potência, temperatura, clock, por UUID | Implementado |
-| `run_<seed>_vizinhos.txt` | Jobs no mesmo nó no início do treino | Implementado |
-| Contador de energia do NVML nas fronteiras de época | Energia real da GPU por fase | A implementar |
-| % de CPU e RSS do processo de treino e dos workers (psutil, 1 s) | Termos de CPU e memória do CCF | A implementar |
-| Fase ociosa de referência (60 s antes do treino) | Potência mínima da GPU (`P_min`) | A implementar |
-| Metadados do nó (`lscpu`, `nvidia-smi -q`, `scontrol show job`) e `sacct` | Caracterização do ambiente e segunda referência de energia | A implementar |
+| `run_<modelo>_<seed>_epocas.csv` | Por época: tempo total, tempo esperando dados, tempo de cálculo, img/s, perda, acurácia geral e balanceada de treino e validação, memória máxima da GPU | Implementado |
+| `run_<modelo>_<seed>_meta.json` | Argumentos, host, IDs do SLURM, GPU e UUID, versões, nº de parâmetros, tempo total, acurácia final | Implementado |
+| `run_<modelo>_<seed>_gpu.csv` | `nvidia-smi` a cada 1 s: uso, memória, potência, temperatura, clock, por UUID | Implementado |
+| `run_<modelo>_<seed>_vizinhos.txt` | Jobs no mesmo nó no início do treino | Implementado |
+| `run_<modelo>_<seed>_telemetria.csv` | A cada 1 s, com a fase corrente: % de CPU, RSS e PSS do processo de treino **e dos workers**; uso, memória, potência, energia acumulada, temperatura e clock da GPU alocada (NVML, pelo UUID); CPU, memória e rede do nó | Implementado (`telemetria.py`) |
+| `run_<modelo>_<seed>_fases.jsonl` | Início, fim e energia do NVML de cada fase: `idle_baseline` (60 s com a GPU parada), `train` e `val` de cada época, gravados depois de `torch.cuda.synchronize()` | Implementado |
+| `run_<modelo>_<seed>_no.json` | `lscpu`, vCPUs do nó e alocadas, memória, `nvidia-smi -q`, driver, limite de potência, `scontrol show job`, variáveis `SLURM_*`, versões, commit do git | Implementado |
+| `run_<modelo>_<seed>_energia.json` | CCF por fase e componente, energia NVML, erro do CCF na GPU, J/imagem (`analise_energia.py`) | Implementado |
+| Carbono (ONS) e `sacct` | CO₂e e segunda referência de energia | A implementar |
+
+A memória usada no CCF é o **PSS**, e não o RSS. Os workers leem o mesmo `.npy` por memmap, e o RSS contaria as mesmas páginas uma vez por processo.
+
+**Teste local simulando o nó:** `bash simular_no.sh` restringe o treino a 8 CPUs com `taskset` (como `--cpus-per-task`), define variáveis `SLURM_*`, roda o `treino.sbatch` para os dois modelos e depois a análise.
 
 Com o pipeline de dados real, os workers do DataLoader gastam CPU e memória de verdade. Por isso o uso de CPU deve somar o processo principal **e os workers**.
 

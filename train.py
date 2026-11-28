@@ -7,6 +7,7 @@ Saídas (em --saida):
     run_<modelo>_<seed>_epocas.csv   uma linha por época (tempos, vazão, perda, acurácia, memória)
     run_<modelo>_<seed>_meta.json    configuração, máquina, GPU e resumo final
     run_<modelo>_<seed>_modelo.pt    pesos finais
+    run_<modelo>_<seed>_telemetria.csv / _fases.jsonl / _no.json   telemetria de energia (telemetria.py)
 """
 import argparse
 import csv
@@ -22,6 +23,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
+from telemetria import Telemetria
+
 # ---------------------------------------------------------------- argumentos
 p = argparse.ArgumentParser()
 p.add_argument("--dados", required=True, help="pasta gerada pelo preprocess.py")
@@ -30,6 +33,8 @@ p.add_argument("--res", type=int, default=512)
 p.add_argument("--stem-stride", type=int, default=2, help="só CNN")
 p.add_argument("--patch", type=int, default=32, help="só ViT: 512/32 = 16x16 = 256 tokens")
 p.add_argument("--dropout", type=float, default=0.0, help="só ViT; 0 = sem regularização extra, como a CNN")
+p.add_argument("--profundidade", type=int, default=9, help="só ViT: 9 blocos = 4,66 M parâmetros, ~ CNN (4,77 M)")
+p.add_argument("--ocioso", type=float, default=60, help="segundos de GPU ociosa antes do treino (potência mínima)")
 p.add_argument("--seed", type=int, default=0, help="muda a cada repetição")
 p.add_argument("--seed-divisao", type=int, default=42, help="FIXA: mesma divisão treino/validação em todos os treinos")
 p.add_argument("--epocas", type=int, default=30)
@@ -68,7 +73,7 @@ class Imagens(Dataset):
         if self.X is None:
             self.X = np.load(self.caminho, mmap_mode="r")
         j = self.indices[i]
-        return torch.from_numpy(np.ascontiguousarray(self.X[j])), int(self.rotulos[j])
+        return torch.from_numpy(np.array(self.X[j]))  # cópia: o memmap é só leitura, int(self.rotulos[j])
 
 
 def dividir(y, frac_val=0.1, seed=42):
@@ -200,7 +205,7 @@ class VisionTransformer(nn.Module):
 if args.modelo == "cnn":
     modelo = CNN(n_classes, args.stem_stride)
 else:
-    modelo = VisionTransformer(n_classes, args.res, args.patch, dropout=args.dropout)
+    modelo = VisionTransformer(n_classes, args.res, args.patch, depth=args.profundidade, dropout=args.dropout)
 modelo = modelo.to(dev).to(memory_format=torch.channels_last)
 opt = torch.optim.AdamW(modelo.parameters(), lr=args.lr, weight_decay=0.05)
 sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epocas)
@@ -213,6 +218,8 @@ def rodar(dl, treinar):
     modelo.train(treinar)
     t_dados = t_calc = 0.0
     soma_perda = acertos = n = 0
+    acertos_classe = torch.zeros(n_classes, device=dev)
+    total_classe = torch.zeros(n_classes, device=dev)
     inicio = fim = time.perf_counter()
     with torch.set_grad_enabled(treinar):
         for xb, yb in dl:
@@ -232,11 +239,16 @@ def rodar(dl, treinar):
             fim = time.perf_counter()
             t_calc += fim - t1                      # cópia para a GPU + forward (+ backward)
             soma_perda += perda.item() * len(yb)
-            acertos += (out.argmax(1) == yb).sum().item()
+            certo = out.argmax(1) == yb
+            acertos += certo.sum().item()
+            acertos_classe.index_add_(0, yb, certo.float())
+            total_classe.index_add_(0, yb, torch.ones_like(certo, dtype=torch.float))
             n += len(yb)
     total = time.perf_counter() - inicio
     return dict(t_total=total, t_dados=t_dados, t_calculo=t_calc, img_s=n / total,
-                perda=soma_perda / n, acc=acertos / n)
+                perda=soma_perda / n, acc=acertos / n,
+                # acurácia balanceada: média do acerto de cada classe (classes de 32 e de 9.999 imagens pesam igual)
+                acc_bal=(acertos_classe[total_classe > 0] / total_classe[total_classe > 0]).mean().item())
 
 
 # ---------------------------------------------------------------- metadados
@@ -264,8 +276,16 @@ print(json.dumps(meta, indent=2), flush=True)
 
 # ---------------------------------------------------------------- treino
 colunas = ["epoca", "lr", "t_epoca", "t_dados_tr", "t_calculo_tr", "img_s_tr",
-           "perda_tr", "acc_tr", "t_val", "perda_val", "acc_val", "mem_max_gb"]
+           "perda_tr", "acc_tr", "acc_bal_tr", "t_val", "perda_val", "acc_val", "acc_bal_val", "mem_max_gb"]
 arquivo_csv = prefixo.with_name(prefixo.name + "_epocas.csv")
+
+# Telemetria de energia: amostras a 1 s em thread separada + fronteiras de fase com o contador do NVML
+tele = Telemetria(prefixo, meta["gpu_uuid"])
+tele.salvar_no({"n_parametros": meta["n_parametros"]})
+tele.iniciar()
+torch.cuda.synchronize()
+tele.marcar("idle_baseline")       # GPU alocada e parada: referência de potência mínima (P_min do CCF)
+time.sleep(args.ocioso)
 t_inicio_treino = time.perf_counter()
 
 with open(arquivo_csv, "w", newline="") as f:
@@ -274,24 +294,28 @@ with open(arquivo_csv, "w", newline="") as f:
     for epoca in range(1, args.epocas + 1):
         torch.cuda.reset_peak_memory_stats()
         lr = opt.param_groups[0]["lr"]
-        tr = rodar(dl_tr, treinar=True)
+        tele.marcar("train", epoca=epoca)
+        tr = rodar(dl_tr, treinar=True)     # rodar() termina com synchronize: fronteira exata
+        tele.marcar("val", epoca=epoca)
         va = rodar(dl_val, treinar=False)
         sched.step()
         linha = {
             "epoca": epoca, "lr": lr,
             "t_epoca": tr["t_total"], "t_dados_tr": tr["t_dados"], "t_calculo_tr": tr["t_calculo"],
-            "img_s_tr": tr["img_s"], "perda_tr": tr["perda"], "acc_tr": tr["acc"],
-            "t_val": va["t_total"], "perda_val": va["perda"], "acc_val": va["acc"],
+            "img_s_tr": tr["img_s"], "perda_tr": tr["perda"], "acc_tr": tr["acc"], "acc_bal_tr": tr["acc_bal"],
+            "t_val": va["t_total"], "perda_val": va["perda"], "acc_val": va["acc"], "acc_bal_val": va["acc_bal"],
             "mem_max_gb": torch.cuda.max_memory_allocated() / 1e9,
         }
         escritor.writerow(linha)
         f.flush()  # se o job cair, as épocas já feitas ficam salvas
         print(f"época {epoca}/{args.epocas} | {tr['t_total']:.0f}s "
               f"(dados {tr['t_dados']:.0f}s) | {tr['img_s']:.0f} img/s | "
-              f"acc tr {tr['acc']:.3f} val {va['acc']:.3f}", flush=True)
+              f"acc tr {tr['acc']:.3f} val {va['acc']:.3f} (bal {va['acc_bal']:.3f})", flush=True)
 
+tele.parar()
 meta["fim"] = datetime.now().isoformat()
 meta["t_treino_total_s"] = time.perf_counter() - t_inicio_treino
 meta["acc_val_final"] = linha["acc_val"]
+meta["acc_bal_val_final"] = linha["acc_bal_val"]
 (prefixo.with_name(prefixo.name + "_meta.json")).write_text(json.dumps(meta, indent=2))
 torch.save(modelo.state_dict(), prefixo.with_name(prefixo.name + "_modelo.pt"))
