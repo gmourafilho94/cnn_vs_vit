@@ -1,0 +1,92 @@
+# Contexto do projeto: CNN no geonamebase_1 com telemetria
+
+Resumo das decisões tomadas até agora, para continuar o trabalho em uma nova sessão.
+
+## Objetivo
+Estudar o comportamento e o tempo de treino de uma CNN no dataset
+`updatebao/geonamebase_1` (Hugging Face), fazendo **10 treinos com a mesma
+configuração** (seeds 0–9) e coletando telemetria de cada um.
+Treino final no NPAD/UFRN, partição `gpu-8-h100`. Testes locais antes numa RTX 3060 Ti 8 GB.
+
+## Dataset
+- ~99,9 mil imagens, 90 classes, 13,5 GB. Desenhos de paisagens/arquitetura.
+- No repositório: uma pasta por classe (`geo10_1`, `geo11_1`, ...) com JPEGs soltos.
+- Imagens 1024×1024, RGB.
+- Observações visuais: algumas imagens preenchem o quadro, outras ficam centralizadas;
+  há textos (nomes), alimentos e figuras humanas em algumas → **possíveis atalhos**
+  que a rede pode aprender no lugar da arquitetura (hipótese para a análise).
+- Classes são distinguíveis pela arquitetura, mas há classes parecidas entre si.
+- Em 256 px perde-se detalhe nas imagens "próximas"; em 512 a perda é pequena.
+
+## Arquitetura (decidida)
+- Haste: conv 3×3 (stride configurável) → 5 blocos de [conv 3×3 → conv 3×3 → maxpool 2×2],
+  filtros 32, 64, 128, 256, 512 → global average pooling → linear (90 classes).
+- BatchNorm + ReLU. ~4,7 M parâmetros.
+- Configuração principal: **entrada 512, stem stride 2** (custo de GPU igual ao de 256 stride 1).
+
+## Medições no Colab (Tesla T4, FP32, lote 32, dados sintéticos, só GPU)
+| config | ms/lote | min/época | memória |
+|---|---|---|---|
+| 256, stride 1 | 265 | ~13,8 | 3,2 GB |
+| 512, stride 2 | 267 | ~13,9 | 3,3 GB |
+| 512, stride 1 | 1101 | ~57,3 | 12,5 GB |
+512 stride 1 ≈ 4× (razão das áreas 512²/256²).
+
+## NPAD — partição gpu-8-h100
+1 nó: 2× AMD EPYC 9654 (192 núcleos), 3 TB RAM, 8× NVMe 3,8 TB RAID0, 8× H100 80 GB SXM5.
+Limite de tempo por job: 5-00:00:00 (5 dias).
+
+## Arquivos
+- `preprocess.py` — roda **uma vez**: redimensiona tudo e salva `imagens_<RES>.npy` (uint8),
+  `rotulos.npy`, `classes.txt`. Elimina a decodificação de JPEG durante o treino.
+- `train.py` — treino com bf16, AdamW + cosseno, lote 128 (padrão), divisão
+  treino/validação estratificada 90/10 com `--seed-divisao 42` **fixa**; `--seed` varia.
+  Telemetria por época em `run_<seed>_epocas.csv`: t_epoca, t_dados_tr (espera por dados),
+  t_calculo_tr, img/s, perda/acurácia de treino e validação, memória máxima.
+  Metadados em `run_<seed>_meta.json` (host, job SLURM, GPU, UUID, versões).
+- `treino.sbatch` — ponto de entrada. No NPAD: `sbatch treino.sbatch`.
+  Localmente: `bash treino.sbatch` com variáveis de ambiente. Também grava
+  `run_<seed>_gpu.csv` (nvidia-smi/NVML a cada 1 s: uso, memória, potência, temperatura, clock)
+  e `run_<seed>_vizinhos.txt` (jobs no nó).
+  `--array=0-9%1` = treinos em sequência (telemetria sem interferência).
+
+## Fontes de telemetria
+- `time.perf_counter()` → tempos (com `torch.cuda.synchronize()` antes de parar o relógio).
+- `torch.cuda.max_memory_allocated()` → memória dos tensores (menor que a do nvidia-smi,
+  que inclui cache do PyTorch e contexto CUDA).
+- NVML via `nvidia-smi` → uso, potência, temperatura, clock.
+
+## Teste local (3060 Ti 8 GB, 32 GB RAM) — próximo passo
+```bash
+cd projeto
+SLURM_CPUS_PER_TASK=8 python preprocess.py ~/geonamebase_raw ~/geonamebase_prep 256
+SLURM_ARRAY_TASK_ID=0 DADOS=~/geonamebase_prep SAIDA=teste_local WORKERS=6 \
+ARGS_EXTRA="--res 256 --stem-stride 1 --batch 64 --epocas 1" bash treino.sbatch
+```
+- 256 porque o `.npy` de 512 (~79 GB) não cabe em 32 GB de RAM.
+- Lote 64 porque 128 provavelmente não cabe em 8 GB.
+- O teste local valida código e telemetria; os dados finais vêm do NPAD.
+
+## No NPAD
+1. Baixar o dataset no nó de login (`snapshot_download`), pré-processar em 512.
+2. `mkdir -p logs` **antes** do `sbatch` (o SLURM abre o arquivo de saída antes do script rodar).
+3. Teste de 1 época: `python train.py --dados ... --seed 99 --epocas 1 --saida teste`.
+4. Ajustar caminhos e carregamento do ambiente Python no `treino.sbatch`; depois `sbatch treino.sbatch`.
+
+## Estilo de trabalho
+O usuário quer **aprender**, não só resolver: explicar o conceito antes do comando,
+pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
+
+## Progresso do teste local (2026-11-28)
+- Ambiente: `.venv` (uv, Python 3.12) com torch 2.15+cu132; GPU e bf16 OK.
+  Usar `.venv/bin/python` (o python do sistema é 3.14 e não tem torch).
+- WSL tinha só 15 GB de RAM (padrão = metade dos 32 GB) → `.npy` de 256 (~19,6 GB) não caberia
+  no cache de páginas. Decisão: opção A — criado `C:\Users\Gabriel\.wslconfig` com
+  `memory=26GB`, `swap=8GB`. Precisa de `wsl --shutdown` para valer.
+- Ordem: baixar + preprocess ANTES do `wsl --shutdown` (não dependem de RAM); reiniciar só antes do treino.
+  (`snapshot_download("updatebao/geonamebase_1", repo_type="dataset")`), preprocess 256, treino de 1 época.
+- Pergunta em aberto ao usuário: com o .npy maior que o cache, o que acontece com t_dados_tr vs t_calculo_tr?
+- Download do HF limitado a ~6 arquivos/s (teto de requisições; token e 32 workers não ajudaram) → ~4-5 h.
+  Plano: terminar o download local e depois enviar ao NPAD com
+  `rsync -a --partial --info=progress2 --exclude='.cache' ~/geonamebase_raw/ USER@HOST:destino/`
+  numa única sessão (o acesso do usuário ao NPAD dura 30 min). Endereço/usuário/cota do NPAD ainda a confirmar.
