@@ -33,3 +33,4 @@ __pycache__/
 # Saídas de testes locais
 teste_local/
 telemetria/
+sonda_energia_local*.txt
