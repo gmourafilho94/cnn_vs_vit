@@ -1,6 +1,11 @@
-# Ambiente do treino no NPAD (gpu-4-h200 / gpu-8-h100). Python 3.12.
-#   python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
-#   (com uv: uv pip install -r requirements.txt --index-strategy unsafe-best-match)
+# Ambiente do treino no NPAD (gpu-4-h200 / gpu-8-h100). Python 3.12, instalado pelo uv
+# (o python3 do RHEL 8 é 3.6, e nenhum torch recente roda nele):
+#   curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.bashrc
+#   uv venv -p 3.12 .venv && source .venv/bin/activate
+#   uv pip install -r requirements.txt --index-strategy unsafe-best-match
+#   uv cache clean          # libera ~3,5 GB da cota depois de instalar
+# O --index-strategy é obrigatório: sem ele o uv para no PyPI e não acha o torch +cu126.
+# Ocupa ~5,5 GB no .venv (torch 1,2 GB + bibliotecas CUDA 3 GB + triton 1 GB).
 #
 # PyTorch vem do índice CUDA 12.6: o driver dos nós (560.35) suporta até CUDA 12.6.
 # O 2.14.1 é a versão mais nova publicada para cu126 (o 2.15 local é cu132 e não roda nesse driver).

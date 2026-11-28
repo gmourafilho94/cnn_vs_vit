@@ -52,7 +52,20 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 
 ### Etapa 1: preparação (nó de login do NPAD, fora da medição)
 
-1. **Ambiente:** venv no `$HOME` com PyTorch compatível com o driver CUDA dos nós H100.
+1. **Ambiente:** venv criado pelo [uv](https://docs.astral.sh/uv/) com Python 3.12 (o `python3` do sistema é 3.6) e PyTorch 2.14.1+cu126 (o driver dos nós, 560.35, suporta até CUDA 12.6). Os comandos estão no topo do `requirements.txt`.
+
+   **Cota da home (100 GB flexível):**
+
+   | Item | Tamanho |
+   |---|---|
+   | Dataset bruto (`~/geonamebase_raw`) | 13,5 GB |
+   | `.venv` | ~5,5 GB |
+   | Cache do uv (`~/.cache/uv`) | ~3,5 GB, apagável com `uv cache clean` |
+   | `.npy` de teste, 10% em 512 px | 7,9 GB, apagável depois do teste |
+   | `.npy` completo, 512 px | **78,6 GB** |
+   | Pesos e telemetria das 20 execuções | < 1 GB |
+
+   Tudo junto dá ~109 GB, acima da cota. Na ordem: limpar o cache do uv e apagar o `.npy` de 10% **antes** de gerar o completo (pico de ~98 GB durante o pré-processamento); depois apagar os JPEGs da home (há cópia local e no Hugging Face), ficando em ~85 GB durante os treinos.
 2. **Dados:** dataset completo em `~/geonamebase_raw` (baixado do Hugging Face ou copiado com `rsync`).
 3. **Pré-processamento:**
    ```bash
