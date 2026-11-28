@@ -32,3 +32,12 @@
 | **Carbono pela produção, não pelo consumo** (intercâmbio entre subsistemas ignorado) | Declarar; comparar com o fator médio do SIN (MCTI) |
 | **Dataset sem licença nem documentação** | Registrar no trabalho; versionar a lista exata de imagens usadas |
 | **Carbono embutido rateado por vCPU** subestima um servidor com GPUs | Manter a fórmula do artigo como resultado principal e reportar o rateio por GPU como sensibilidade |
+
+## Achados do teste local (10% dos dados, 512 px, RTX 3060 Ti)
+
+| Achado | Impacto | Próximo passo |
+|---|---|---|
+| **Classes muito desbalanceadas:** de 32 (`geo94_1`) a 9.999 imagens (`geo11_1`), mediana 363; as 5 maiores somam 40% do dataset | Acurácia geral é dominada por poucas classes; "chutar sempre `geo11_1`" já dá ~10% | Reportar também acurácia balanceada (média por classe) e matriz de confusão |
+| **ViT com patch 32 custa ~1/3 da CNN** (43 × 130 ms por lote de 64; 3,3 M × 4,8 M parâmetros) | A comparação é de energia por arquitetura com a mesma receita, mas com cargas de trabalho diferentes | Decidir se é um resultado (o ViT é mais barato) ou se ajustamos para custo parecido (patch 16, mais blocos) |
+| **Prefixo do arquivo agrupa imagens do mesmo lugar:** 3.628 prefixos têm mais de uma imagem (até 78) | Vazamento leve entre treino e validação | Avaliar divisão por prefixo |
+| **Atalhos visuais** (textos, alimentos, figuras humanas) | A acurácia pode não medir arquitetura | Análise posterior: Grad-CAM / atenção e um conjunto de validação limpo |
