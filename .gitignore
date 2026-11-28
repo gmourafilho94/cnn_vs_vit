@@ -34,3 +34,4 @@ __pycache__/
 teste_local/
 telemetria/
 sonda_energia_local*.txt
+calibracao_cpu_local*.csv
