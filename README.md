@@ -40,6 +40,7 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 | `train.py` | Treino dos dois modelos (`--modelo cnn` ou `vit`) com telemetria por época |
 | `telemetria.py` | Telemetria de energia a 1 s, fronteiras de fase e metadados do nó |
 | `analise_energia.py` | Energia (CCF + GPU) a partir dos dados brutos, comparada ao NVML |
+| `analise_comparativa.py` | Tabelas, figuras e guia para o relatório (só numpy, pandas e matplotlib); gera `<saída>/relatorio/` |
 | `simular_no.sh` | Simula localmente a alocação de um nó do SLURM e roda o pipeline inteiro |
 | `treino.sbatch` | Ponto de entrada no SLURM (`sbatch treino.sbatch`); também roda localmente com `bash treino.sbatch` e variáveis de ambiente |
 | `configs/energy.yaml` | Constantes de energia e carbono, usadas só na análise |

@@ -30,3 +30,4 @@ for M in ${MODELOS}; do
 done
 
 "${VENV}/bin/python" analise_energia.py "${SAIDA}"
+"${VENV}/bin/python" analise_comparativa.py "${SAIDA}"
