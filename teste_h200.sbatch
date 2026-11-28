@@ -31,7 +31,6 @@ SAIDA=teste_h200_${JOB}
 mkdir -p ${SAIDA}
 
 source ${VENV}/bin/activate
-cd "$(dirname "$0")" 2>/dev/null || true
 
 marca() {   # linha do tempo dos eventos, para recortar os CSVs depois
     echo "$(date +%s.%N),$1" >> ${SAIDA}/marcas.csv
