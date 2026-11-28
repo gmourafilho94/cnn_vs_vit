@@ -4,9 +4,9 @@ Uso:
     python train.py --dados CAMINHO/geonamebase_prep --seed 0
 
 Saídas (em --saida):
-    run_<seed>_epocas.csv   uma linha por época (tempos, vazão, perda, acurácia, memória)
-    run_<seed>_meta.json    configuração, máquina, GPU e resumo final
-    run_<seed>_modelo.pt    pesos finais
+    run_<modelo>_<seed>_epocas.csv   uma linha por época (tempos, vazão, perda, acurácia, memória)
+    run_<modelo>_<seed>_meta.json    configuração, máquina, GPU e resumo final
+    run_<modelo>_<seed>_modelo.pt    pesos finais
 """
 import argparse
 import csv
@@ -25,8 +25,11 @@ from torch.utils.data import DataLoader, Dataset
 # ---------------------------------------------------------------- argumentos
 p = argparse.ArgumentParser()
 p.add_argument("--dados", required=True, help="pasta gerada pelo preprocess.py")
+p.add_argument("--modelo", choices=["cnn", "vit"], default="cnn")
 p.add_argument("--res", type=int, default=512)
-p.add_argument("--stem-stride", type=int, default=2)
+p.add_argument("--stem-stride", type=int, default=2, help="só CNN")
+p.add_argument("--patch", type=int, default=32, help="só ViT: 512/32 = 16x16 = 256 tokens")
+p.add_argument("--dropout", type=float, default=0.0, help="só ViT; 0 = sem regularização extra, como a CNN")
 p.add_argument("--seed", type=int, default=0, help="muda a cada repetição")
 p.add_argument("--seed-divisao", type=int, default=42, help="FIXA: mesma divisão treino/validação em todos os treinos")
 p.add_argument("--epocas", type=int, default=30)
@@ -38,7 +41,7 @@ args = p.parse_args()
 
 saida = Path(args.saida)
 saida.mkdir(parents=True, exist_ok=True)
-prefixo = saida / f"run_{args.seed}"
+prefixo = saida / f"run_{args.modelo}_{args.seed}"
 
 # ---------------------------------------------------------------- reprodutibilidade
 torch.manual_seed(args.seed)
@@ -131,7 +134,74 @@ class CNN(nn.Module):
         return self.head(self.features(self.stem(x)))
 
 
-modelo = CNN(n_classes, args.stem_stride).to(dev).to(memory_format=torch.channels_last)
+# ViT: arquitetura do outro integrante (6 blocos, dim 192, 3 cabeças), adaptada para
+# patch e dropout configuráveis. Única mudança de lógica: num_classes vem do dataset.
+class PatchEmbedding(nn.Module):
+    def __init__(self, img_size, patch_size, in_channels=3, embed_dim=192):
+        super().__init__()
+        self.num_patches = (img_size // patch_size) ** 2
+        self.proj = nn.Conv2d(in_channels, embed_dim, kernel_size=patch_size, stride=patch_size)
+
+    def forward(self, x):
+        return self.proj(x).flatten(2).transpose(1, 2)
+
+
+class TransformerBlock(nn.Module):
+    def __init__(self, embed_dim=192, num_heads=3, mlp_ratio=4, dropout=0.0):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(embed_dim)
+        self.attn = nn.MultiheadAttention(embed_dim, num_heads, dropout=dropout, batch_first=True)
+        self.norm2 = nn.LayerNorm(embed_dim)
+        hidden = int(embed_dim * mlp_ratio)
+        self.mlp = nn.Sequential(nn.Linear(embed_dim, hidden), nn.GELU(), nn.Dropout(dropout),
+                                 nn.Linear(hidden, embed_dim), nn.Dropout(dropout))
+
+    def forward(self, x):
+        x_norm = self.norm1(x)
+        x = x + self.attn(x_norm, x_norm, x_norm, need_weights=False)[0]
+        return x + self.mlp(self.norm2(x))
+
+
+class VisionTransformer(nn.Module):
+    def __init__(self, n_classes, img_size, patch_size, embed_dim=192, depth=6, num_heads=3,
+                 mlp_ratio=4, dropout=0.0):
+        super().__init__()
+        self.patch_embedding = PatchEmbedding(img_size, patch_size, 3, embed_dim)
+        n = self.patch_embedding.num_patches
+        self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
+        self.pos_embed = nn.Parameter(torch.zeros(1, n + 1, embed_dim))
+        self.pos_drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList([TransformerBlock(embed_dim, num_heads, mlp_ratio, dropout)
+                                     for _ in range(depth)])
+        self.norm = nn.LayerNorm(embed_dim)
+        self.head = nn.Linear(embed_dim, n_classes)
+        nn.init.trunc_normal_(self.pos_embed, std=0.02)
+        nn.init.trunc_normal_(self.cls_token, std=0.02)
+        self.apply(self._init_weights)
+
+    def _init_weights(self, m):
+        if isinstance(m, nn.Linear):
+            nn.init.trunc_normal_(m.weight, std=0.02)
+            if m.bias is not None:
+                nn.init.zeros_(m.bias)
+        elif isinstance(m, nn.LayerNorm):
+            nn.init.ones_(m.weight)
+            nn.init.zeros_(m.bias)
+
+    def forward(self, x):
+        x = self.patch_embedding(x)
+        x = torch.cat((self.cls_token.expand(x.shape[0], -1, -1), x), dim=1)
+        x = self.pos_drop(x + self.pos_embed)
+        for b in self.blocks:
+            x = b(x)
+        return self.head(self.norm(x)[:, 0])
+
+
+if args.modelo == "cnn":
+    modelo = CNN(n_classes, args.stem_stride)
+else:
+    modelo = VisionTransformer(n_classes, args.res, args.patch, dropout=args.dropout)
+modelo = modelo.to(dev).to(memory_format=torch.channels_last)
 opt = torch.optim.AdamW(modelo.parameters(), lr=args.lr, weight_decay=0.05)
 sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epocas)
 perda_fn = nn.CrossEntropyLoss()
@@ -180,7 +250,8 @@ meta = {
     "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID"),
     "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
     "gpu_nome": props.name,
-    "gpu_uuid": str(getattr(props, "uuid", "")),   # liga este treino às linhas do CSV do nvidia-smi
+    # mesmo formato do nvidia-smi ("GPU-xxxx"), para cruzar direto com o run_*_gpu.csv
+    "gpu_uuid": "GPU-" + str(getattr(props, "uuid", "")),
     "torch": torch.__version__,
     "cuda": torch.version.cuda,
     "n_treino": len(idx_tr),

@@ -29,3 +29,7 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# Saídas de testes locais
+teste_local/
+telemetria/

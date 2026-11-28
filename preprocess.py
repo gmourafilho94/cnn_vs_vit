@@ -1,7 +1,7 @@
 """Pré-processa o geonamebase_1 uma única vez: redimensiona e salva em .npy (uint8).
 
 Uso:
-    python preprocess.py PASTA_DO_DOWNLOAD PASTA_DE_SAIDA RESOLUCAO
+    python preprocess.py PASTA_DO_DOWNLOAD PASTA_DE_SAIDA RESOLUCAO [FRACAO]
 
 Exemplo:
     SLURM_CPUS_PER_TASK=8 python preprocess.py ~/geonamebase_raw ~/geonamebase_prep 256
@@ -22,16 +22,22 @@ from PIL import Image
 ORIGEM = Path(sys.argv[1]).expanduser()
 DESTINO = Path(sys.argv[2]).expanduser()
 RES = int(sys.argv[3])
+# Opcional: fração de cada classe (ex.: 0.1) para testes rápidos. Sorteio com semente fixa.
+FRAC = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
 
 # cada pasta da raiz é uma classe
 classes = sorted(p.name for p in ORIGEM.iterdir()
                  if p.is_dir() and not p.name.startswith("."))
+rng = np.random.default_rng(0)
 arquivos, rotulos = [], []
 for i, c in enumerate(classes):
-    for f in sorted((ORIGEM / c).iterdir()):
-        if f.suffix.lower() in {".jpg", ".jpeg", ".png"}:
-            arquivos.append(f)
-            rotulos.append(i)
+    da_classe = [f for f in sorted((ORIGEM / c).iterdir())
+                 if f.suffix.lower() in {".jpg", ".jpeg", ".png"}]
+    if FRAC < 1.0:
+        n = max(1, round(len(da_classe) * FRAC))
+        da_classe = [da_classe[k] for k in sorted(rng.choice(len(da_classe), n, replace=False))]
+    arquivos.extend(da_classe)
+    rotulos.extend([i] * len(da_classe))
 
 
 def carregar(caminho):

@@ -19,21 +19,22 @@ DADOS=${DADOS:-CAMINHO/geonamebase_prep}   # troque pelo caminho real
 SAIDA=${SAIDA:-telemetria}
 ARGS_EXTRA=${ARGS_EXTRA:-}                 # ex.: "--res 256 --stem-stride 1 --batch 64"
 SEED=${SLURM_ARRAY_TASK_ID:-0}
+MODELO=${MODELO:-cnn}
 
 mkdir -p logs ${SAIDA}
 
 # (carregue aqui o ambiente Python do NPAD: module load ... / source venv/bin/activate)
 
 # Telemetria de hardware a cada 1 s. Registra todas as GPUs visíveis com o UUID;
-# o run_<seed>_meta.json diz qual UUID é a deste treino. Se outras GPUs aparecerem,
+# o run_<modelo>_<seed>_meta.json diz qual UUID é a deste treino. Se outras GPUs aparecerem,
 # elas também mostram a carga dos vizinhos no nó.
 nvidia-smi --query-gpu=timestamp,index,uuid,utilization.gpu,utilization.memory,memory.used,power.draw,temperature.gpu,clocks.sm \
-           --format=csv -l 1 > ${SAIDA}/run_${SEED}_gpu.csv &
+           --format=csv -l 1 > ${SAIDA}/run_${MODELO}_${SEED}_gpu.csv &
 SMI_PID=$!
 
 # O que mais está rodando no nó no início do treino (para a análise de interferência)
-squeue -w "$(hostname)" > ${SAIDA}/run_${SEED}_vizinhos.txt 2>/dev/null
+squeue -w "$(hostname)" > ${SAIDA}/run_${MODELO}_${SEED}_vizinhos.txt 2>/dev/null
 
-python train.py --dados ${DADOS} --seed ${SEED} --workers ${WORKERS:-12} --saida ${SAIDA} ${ARGS_EXTRA}
+python train.py --modelo ${MODELO} --dados ${DADOS} --seed ${SEED} --workers ${WORKERS:-12} --saida ${SAIDA} ${ARGS_EXTRA}
 
 kill ${SMI_PID}
