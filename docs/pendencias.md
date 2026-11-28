@@ -24,7 +24,9 @@
 | Risco | Mitigação |
 |---|---|
 | **Nó compartilhado:** outros jobs no mesmo nó H100 afetam métricas do nó e podem afetar o desempenho (memória, PCIe, temperatura) | CCF usa métricas do processo e da GPU alocada; métricas do nó ficam registradas para detectar interferência; modelos intercalados no array |
-| **Execuções curtas:** com 7.200 imagens e modelos pequenos, uma época na H100 leva poucos segundos | Telemetria a 1 s + contador de energia do NVML lido exatamente nas fronteiras; agregação por tipo de fase sobre todas as épocas |
+| **Cota da home (100 GB flexível):** dataset (13,5 GB) + `.npy` de 512 (~79 GB) ficam perto do limite | Apagar os JPEGs após o pré-processamento ou gerar o `.npy` em scratch/NVMe local |
+| **`.npy` num sistema de arquivos de rede:** a leitura dos workers vira tráfego de rede e pode limitar o treino (`t_dados_tr` alto) | Copiar o `.npy` para o NVMe local do nó no início do job, fora da medição |
+| **ViT ainda não definido** para 512 px (patch 16 = 1.024 tokens; patch 32 = 256) | Definir com o outro integrante; manter a mesma receita da CNN |
 | **Utilização ≠ potência na GPU:** o modelo linear do CCF pode errar bastante | É justamente o que a validação com o NVML mede; reportar o erro como resultado |
 | **Acurácia baixa do ViT** com 80 imagens/classe do zero | Esperado; discutir. Não usar receitas diferentes por modelo |
 | **Carbono pela produção, não pelo consumo** (intercâmbio entre subsistemas ignorado) | Declarar; comparar com o fator médio do SIN (MCTI) |

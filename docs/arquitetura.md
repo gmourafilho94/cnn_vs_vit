@@ -1,5 +1,7 @@
 # Arquitetura do projeto
 
+> **Desatualizado.** Este documento descreve o desenho anterior (subconjunto de 9.000 imagens, 224 px, ResNet-18). O desenho vigente (dataset completo, 512 px, CNN própria) está no [README](../README.md). As seções sobre fases, SLURM e formato de resultados continuam como referência para a telemetria de energia a implementar.
+
 ## 1. Estrutura do repositório
 
 ```

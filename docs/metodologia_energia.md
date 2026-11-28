@@ -46,7 +46,7 @@ Uma thread separada do treino coleta uma amostra a cada `sample_interval_s` (1 s
 
 **Identificar a GPU alocada no NVML:** o NVML enumera as GPUs sem respeitar `CUDA_VISIBLE_DEVICES`. A GPU deve ser localizada pelo **UUID** do dispositivo que o PyTorch está usando, e não pelo índice.
 
-**Rede:** a rede não tem contador por processo. Usa-se a diferença dos contadores do nó como limite superior. Como os dados estão na memória da GPU durante o treino, o tráfego do próprio job deve ser praticamente zero, e o termo de rede (0,001 kWh/GB) fica desprezível de qualquer forma.
+**Rede:** a rede não tem contador por processo. Usa-se a diferença dos contadores do nó como limite superior. Como os dados são lidos de um `.npy` local (disco/cache de páginas), o tráfego de rede do próprio job deve ser pequeno, a menos que o `.npy` fique num sistema de arquivos de rede, e o termo de rede (0,001 kWh/GB) fica desprezível de qualquer forma.
 
 ## 4. Metadados do nó (`node.json`)
 
@@ -221,7 +221,7 @@ E também: as constantes usadas (cópia do `energy.yaml`) e a hora de início us
 ## 9. Normalizações para a comparação
 
 - kWh por execução (só `train`);
-- J por imagem de treino processada = E_total / (épocas × 7.200);
+- J por imagem de treino processada = E_total / (épocas × nº de imagens de treino, ~89.900);
 - J por GFLOP de treino (FLOPs de *forward* × 3, a aproximação usual para *forward* + *backward*);
 - kWh até a primeira época que atinge X% de acurácia de validação;
-- média ± desvio padrão nas 5 seeds e diferença CNN − ViT com intervalo de confiança.
+- média ± desvio padrão nas 10 seeds e diferença CNN − ViT com intervalo de confiança.
