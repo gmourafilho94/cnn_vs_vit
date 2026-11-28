@@ -102,7 +102,7 @@ Cerca de **4,66 M parâmetros**. O original tinha 6 blocos (3,33 M, 30% a menos 
 
 - **Job array** com uma tarefa por execução, 1 GPU cada, rodando **uma por vez** (`%1`) para que nenhuma interfira na medição da outra.
 - Com os dois modelos, as tarefas serão **intercaladas** (cnn s0, vit s0, cnn s1, …), para que variações ao longo do tempo afetem os dois igualmente.
-- Hoje o `treino.sbatch` recebe o modelo pela variável `MODELO`; o mapeamento do índice do array para (modelo, seed) intercalados ainda falta.
+- `--array=0-19%1`: o índice vira (modelo, seed) intercalados: 0 = cnn s0, 1 = vit s0, 2 = cnn s1, … 19 = vit s9.
 
 ### Etapa 4: análise e comparação
 

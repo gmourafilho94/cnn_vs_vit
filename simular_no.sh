@@ -20,12 +20,12 @@ export SAIDA=${SAIDA:-teste_local}
 export VENV=${VENV:-$PWD/.venv}
 export WORKERS=${WORKERS:-$((CPUS - 2))}  # deixa 2 CPUs para o processo principal e a telemetria
 
-export SLURM_JOB_ID=local$$ SLURM_ARRAY_JOB_ID=local$$ SLURM_ARRAY_TASK_ID=${SEED}
+export SLURM_JOB_ID=local$$ SLURM_ARRAY_JOB_ID=local$$
 export SLURM_CPUS_PER_TASK=${CPUS} SLURM_JOB_PARTITION=simulado SLURM_JOB_NODELIST=$(hostname)
 
 for M in ${MODELOS}; do
     echo "=== ${M} | seed ${SEED} | ${CPUS} CPUs (0-$((CPUS - 1))) | ${EPOCAS} épocas | lote ${BATCH}"
-    MODELO=${M} ARGS_EXTRA="--batch ${BATCH} --epocas ${EPOCAS} --ocioso ${OCIOSO}" \
+    MODELO=${M} SEED=${SEED} ARGS_EXTRA="--batch ${BATCH} --epocas ${EPOCAS} --ocioso ${OCIOSO}" \
         taskset -c 0-$((CPUS - 1)) bash treino.sbatch
 done
 

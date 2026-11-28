@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 #SBATCH --time=1-00:00:00            # 1 dia por treino; o limite da partição é 5 dias
-#SBATCH --array=0-9%1                # 10 repetições; %1 = uma de cada vez (ver nota abaixo)
+#SBATCH --array=0-19%1               # 2 modelos x 10 seeds; %1 = uma de cada vez (ver nota abaixo)
 #SBATCH --output=logs/%x_%A_%a.out
 
 # Nota sobre %1:
@@ -18,8 +18,13 @@
 DADOS=${DADOS:-CAMINHO/geonamebase_prep}   # troque pelo caminho real
 SAIDA=${SAIDA:-telemetria}
 ARGS_EXTRA=${ARGS_EXTRA:-}                 # ex.: "--res 256 --stem-stride 1 --batch 64"
-SEED=${SLURM_ARRAY_TASK_ID:-0}
-MODELO=${MODELO:-cnn}
+# Índice do array -> (modelo, seed), intercalados: 0=cnn s0, 1=vit s0, 2=cnn s1, 3=vit s1, ...
+# Assim variações ao longo do tempo (temperatura, vizinhos no nó, carbono da rede) afetam os dois igualmente.
+# MODELO e SEED podem ser forçados por variável de ambiente (é o que o simular_no.sh faz).
+IDX=${SLURM_ARRAY_TASK_ID:-0}
+MODELOS=(cnn vit)
+MODELO=${MODELO:-${MODELOS[$((IDX % 2))]}}
+SEED=${SEED:-$((IDX / 2))}
 
 mkdir -p logs ${SAIDA}
 
