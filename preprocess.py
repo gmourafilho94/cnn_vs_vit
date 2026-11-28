@@ -4,7 +4,7 @@ Uso:
     python preprocess.py PASTA_DO_DOWNLOAD PASTA_DE_SAIDA RESOLUCAO [FRACAO]
 
 Exemplo:
-    SLURM_CPUS_PER_TASK=8 python preprocess.py ~/geonamebase_raw ~/geonamebase_prep 256
+    SLURM_CPUS_PER_TASK=8 python preprocess.py ~/geobase_dataset ~/geonamebase_prep 256
 
 Saídas:
     imagens_<RES>.npy   (N, RES, RES, 3) uint8

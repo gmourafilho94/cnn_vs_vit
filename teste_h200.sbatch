@@ -16,13 +16,13 @@
 #
 # Antes de submeter (uma vez, no nó de login):
 #   - venv em $VENV com requirements.txt
-#   - ~/geonamebase_raw (dataset completo)
+#   - ~/geobase_dataset (dataset completo)
 # Uso:  mkdir -p logs && sbatch teste_h200.sbatch
 # Saída: teste_h200_<job>/  (todos os CSVs; nada é analisado aqui)
 
 JOB=${SLURM_JOB_ID:-local$$}
-VENV=${VENV:-$HOME/projeto_cnn/.venv}
-RAW=${RAW:-$HOME/geonamebase_raw}
+VENV=${VENV:-$HOME/project_cnn/.venv}
+RAW=${RAW:-$HOME/geobase_dataset}
 DADOS=${DADOS:-$HOME/geonamebase_prep_10pct}   # 10% do dataset em 512 px (~7,9 GB)
 EPOCAS=${EPOCAS:-10}
 BATCH=${BATCH:-128}

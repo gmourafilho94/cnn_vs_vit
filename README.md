@@ -58,7 +58,7 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 
    | Item | Tamanho |
    |---|---|
-   | Dataset bruto (`~/geonamebase_raw`) | 13,5 GB |
+   | Dataset bruto (`~/geobase_dataset`) | 13,5 GB |
    | `.venv` | ~5,5 GB |
    | Cache do uv (`~/.cache/uv`) | ~3,5 GB, apagável com `uv cache clean` |
    | `.npy` de teste, 10% em 512 px | 7,9 GB, apagável depois do teste |
@@ -66,10 +66,10 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
    | Pesos e telemetria das 20 execuções | < 1 GB |
 
    Tudo junto dá ~109 GB, acima da cota. Na ordem: limpar o cache do uv e apagar o `.npy` de 10% **antes** de gerar o completo (pico de ~98 GB durante o pré-processamento); depois apagar os JPEGs da home (há cópia local e no Hugging Face), ficando em ~85 GB durante os treinos.
-2. **Dados:** dataset completo em `~/geonamebase_raw` (baixado do Hugging Face ou copiado com `rsync`).
+2. **Dados:** dataset completo em `~/geobase_dataset` (baixado do Hugging Face ou copiado com `rsync`).
 3. **Pré-processamento:**
    ```bash
-   SLURM_CPUS_PER_TASK=16 python preprocess.py ~/geonamebase_raw CAMINHO/geonamebase_prep 512
+   SLURM_CPUS_PER_TASK=16 python preprocess.py ~/geobase_dataset CAMINHO/geonamebase_prep 512
    ```
    Gera um `.npy` de ~79 GB (99.927 × 512 × 512 × 3 bytes). A decodificação de JPEG sai do laço de treino, e os dois modelos leem exatamente os mesmos bytes.
 

@@ -29,7 +29,7 @@ SEED=${SEED:-$((IDX / 2))}
 mkdir -p logs ${SAIDA}
 
 # Ambiente Python. No NPAD: ajuste VENV (ou troque por "module load ...").
-VENV=${VENV:-$HOME/projeto_cnn/.venv}
+VENV=${VENV:-$HOME/project_cnn/.venv}
 [ -f "${VENV}/bin/activate" ] && source "${VENV}/bin/activate"
 
 # Telemetria de hardware a cada 1 s. Registra todas as GPUs visíveis com o UUID;
