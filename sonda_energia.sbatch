@@ -61,12 +61,9 @@ else
     echo "  comando perf não instalado"
 fi
 
-echo
-echo "=== 4. MSR (/dev/cpu/0/msr)"
-if [ -r /dev/cpu/0/msr ]; then echo "  LEGÍVEL"; elif [ -e /dev/cpu/0/msr ]; then echo "  existe, sem permissão"; else echo "  não existe"; fi
 
 echo
-echo "=== 5. SLURM: contabilização de energia"
+echo "=== 4. SLURM: contabilização de energia"
 if command -v scontrol >/dev/null; then
     scontrol show config 2>/dev/null | grep -iE "AcctGatherEnergyType|AcctGatherNodeFreq|JobAcctGatherType" | sed 's/^/  /'
     scontrol show node "$(hostname -s)" 2>/dev/null | grep -iE "CurrentWatts|LowestJoules|ConsumedJoules|Energy" | sed 's/^/  /'
@@ -75,7 +72,7 @@ else
 fi
 
 echo
-echo "=== 6. medição: ${DUR}s ociosa, depois ${DUR}s com carga em ${NCARGA} processos"
+echo "=== 5. medição: ${DUR}s ociosa, depois ${DUR}s com carga em ${NCARGA} processos"
 python3 - "$DUR" "$NCARGA" <<'EOF'
 import glob, multiprocessing as mp, os, sys, time
 
@@ -137,11 +134,11 @@ for nome, u, dt in [("ociosa", u_idle, dt_i), ("carga", u_carga, dt_c)]:
 EOF
 
 echo
-echo "=== 7. GPU alocada (NVML)"
+echo "=== 6. GPU alocada (NVML)"
 nvidia-smi --query-gpu=name,uuid,driver_version,power.draw,power.limit,enforced.power.limit --format=csv 2>&1 | sed 's/^/  /'
 
 echo
-echo "=== 8. sacct deste job (ConsumedEnergy só aparece se a contabilização estiver ativa)"
+echo "=== 7. sacct deste job (ConsumedEnergy só aparece se a contabilização estiver ativa)"
 if command -v sacct >/dev/null; then
     sacct -j "${SLURM_JOB_ID}" -o JobID,Elapsed,TotalCPU,ConsumedEnergyRaw,NodeList -P 2>&1 | sed 's/^/  /'
     echo "  (rode de novo depois que o job terminar: sacct -j ${SLURM_JOB_ID} -o JobID,Elapsed,ConsumedEnergyRaw)"
