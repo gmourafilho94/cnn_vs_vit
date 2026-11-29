@@ -73,7 +73,8 @@ class Imagens(Dataset):
         if self.X is None:
             self.X = np.load(self.caminho, mmap_mode="r")
         j = self.indices[i]
-        return torch.from_numpy(np.array(self.X[j]))  # cópia: o memmap é só leitura, int(self.rotulos[j])
+        # cópia (np.array): o memmap é só leitura
+        return torch.from_numpy(np.array(self.X[j])), int(self.rotulos[j])
 
 
 def dividir(y, frac_val=0.1, seed=42):
