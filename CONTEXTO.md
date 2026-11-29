@@ -125,3 +125,12 @@ pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
   amostras atrasadas) e desconta do uso de vCPU e, proporcionalmente, do RAPL acima da base.
   CNN s0: 0,94 de 4,36 vCPU; +27,7 → +21,7 W. O `telemetria.py` ficou igual ao que roda no NPAD.
 - Ressalva para o relatório: a lentidão extra nos dados (e a energia de GPU correspondente) não é descontada.
+
+## Para retomar (2026-11-29)
+1. No NPAD: `squeue -u $USER` (array 2298392 deve ter terminado) e `ls telemetria/run_*_epocas.csv | wc -l` → 20.
+2. No WSL: `rsync -av -e "ssh -p $NPAD_PORT" $NPAD_USER@$NPAD_HOST:~/project_cnn/telemetria ~/repositories/projeto_cnn/`
+   (e `logs/cnn-vit_2298392_*.out` se algo falhou).
+3. `.venv/bin/python analise_energia.py telemetria && .venv/bin/python analise_comparativa.py telemetria`
+   → `telemetria/relatorio/` (tabelas, fig. 1–7, guia_relatorio.md).
+4. Conferir: 30 épocas em todas, deriva das bases, custo da telemetria por execução, CNN × ViT (energia,
+   J/imagem, acurácia geral e balanceada, energia até a melhor época), CPU medida × CCF.
