@@ -1,0 +1,33 @@
+{
+  "args": {
+    "dados": "/home/grmdcosta/geonamebase_prep_10pct",
+    "modelo": "vit",
+    "res": 512,
+    "stem_stride": 2,
+    "patch": 32,
+    "dropout": 0.0,
+    "profundidade": 9,
+    "ocioso": 60,
+    "seed": 0,
+    "seed_divisao": 42,
+    "epocas": 10,
+    "batch": 128,
+    "lr": 0.001,
+    "workers": 6,
+    "saida": "teste_h200_2297978"
+  },
+  "inicio": "2026-11-28T19:38:17.422482",
+  "host": "gpunode5.npad.internal",
+  "slurm_job_id": "2297978",
+  "slurm_array_job_id": null,
+  "slurm_array_task_id": null,
+  "cuda_visible_devices": "0",
+  "gpu_nome": "NVIDIA H200",
+  "gpu_uuid": "GPU-bc24e7e9-bcf8-2798-c32b-8b39eda88c60",
+  "torch": "2.14.1+cu126",
+  "cuda": "12.6",
+  "n_treino": 9023,
+  "n_val": 966,
+  "n_classes": 90,
+  "n_parametros": 4661082
+}

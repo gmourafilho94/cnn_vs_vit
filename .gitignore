@@ -3,9 +3,10 @@ data/
 
 # Saídas dos jobs
 results/
-logs/
 *.out
 *.err
+# logs do SLURM e dos testes no NPAD são versionados (os .pt continuam fora)
+!logs/**/*.out
 
 # Checkpoints de modelo
 *.pt

@@ -134,3 +134,27 @@ pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
    → `telemetria/relatorio/` (tabelas, fig. 1–7, guia_relatorio.md).
 4. Conferir: 30 épocas em todas, deriva das bases, custo da telemetria por execução, CNN × ViT (energia,
    J/imagem, acurácia geral e balanceada, energia até a melhor época), CPU medida × CCF.
+
+## 2026-11-29: array 2298392 completo e analisado (`treinos/relatorio/`)
+- 20/20 execuções com 30 épocas, base_antes/base_depois e logs sem erro.
+- Médias (10 seeds; desvio entre seeds < 1% em tempo e energia):
+  | | CNN | ViT |
+  |---|---|---|
+  | tempo de treino | 1111 s | 1002 s |
+  | img/s | 2436 | 2734 |
+  | GPU (NVML) | 138,4 Wh | 76,3 Wh |
+  | CPU+DRAM (RAPL acima da base) | 7,3 Wh | 6,5 Wh (sem vit_6) |
+  | total medido | 145,7 Wh | 83,4 Wh |
+  | acc val final / balanceada | 49,2% / 22,1% | 31,7% / 12,5% |
+  | melhor época (bal) / energia até ela | 26 / 121 Wh | 22,5 / 56 Wh |
+  | fração do tempo esperando dados | 13% | 41% |
+- ViT sobreajusta muito: treino 99,9%, perda de validação mínima na época ~11 e depois sobe para 6,0.
+  CNN: perda val mínima ~ época 14, mas a acurácia segue subindo devagar até a 30.
+- O tempo de cálculo por época fica constante (CNN 32 s, ViT 19,5 s); o tempo esperando dados sobe
+  ao longo das épocas (CNN 0,8 → 6,9 s; ViT 2,8 → 17 s). Hipótese não testada: custo da leitura do PSS
+  cresce com o RSS (mais páginas do `.npy` tocadas) e disputa as 8 vCPUs com os workers.
+- vit_6: base do nó caiu 40 W entre antes e depois (vizinho saiu) → CPU dela (11,4 Wh) não é confiável.
+- CCF: GPU superestimada em 40% (CNN) / 51% (ViT); CPU subestimada ~4,5× (1,6 vs 7,3 Wh).
+- Rascunho do artigo (workshop) num Claude Doc: https://claude.ai/artifact/87tLFBeZ9WdrBzYE242U6k
+  Pontos com [citar] e lista de referências a montar ficam com o usuário. `treinos/` (370 MB) está no Drive.
+- Próximos passos: bibliografia; percorrer `train.py` linha a linha; opcional: job curto sem leitura do PSS.

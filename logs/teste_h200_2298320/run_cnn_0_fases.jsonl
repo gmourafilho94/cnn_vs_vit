@@ -1,0 +1,21 @@
+{"fase": "idle_baseline", "inicio": 1795915171.0890148, "fim": 1795915231.093379, "dur_s": 60.004364252090454, "energia_ini_mj": 3463195683591, "energia_fim_mj": 3463203325378, "energia_gpu_j": 7641.787}
+{"fase": "train", "inicio": 1795915231.093379, "fim": 1795915242.0633807, "dur_s": 10.970001697540283, "energia_ini_mj": 3463203325378, "energia_fim_mj": 3463205903252, "energia_gpu_j": 2577.874, "epoca": 1}
+{"fase": "val", "inicio": 1795915242.0633807, "fim": 1795915242.5872889, "dur_s": 0.5239081382751465, "energia_ini_mj": 3463205903252, "energia_fim_mj": 3463206003779, "energia_gpu_j": 100.527, "epoca": 1}
+{"fase": "train", "inicio": 1795915242.5872889, "fim": 1795915246.0245273, "dur_s": 3.4372384548187256, "energia_ini_mj": 3463206003779, "energia_fim_mj": 3463207655073, "energia_gpu_j": 1651.294, "epoca": 2}
+{"fase": "val", "inicio": 1795915246.0245273, "fim": 1795915246.373342, "dur_s": 0.3488147258758545, "energia_ini_mj": 3463207655073, "energia_fim_mj": 3463207728011, "energia_gpu_j": 72.938, "epoca": 2}
+{"fase": "train", "inicio": 1795915246.373342, "fim": 1795915249.812711, "dur_s": 3.439368963241577, "energia_ini_mj": 3463207728011, "energia_fim_mj": 3463209348591, "energia_gpu_j": 1620.58, "epoca": 3}
+{"fase": "val", "inicio": 1795915249.812711, "fim": 1795915250.163568, "dur_s": 0.3508570194244385, "energia_ini_mj": 3463209348591, "energia_fim_mj": 3463209466973, "energia_gpu_j": 118.382, "epoca": 3}
+{"fase": "train", "inicio": 1795915250.163568, "fim": 1795915253.631657, "dur_s": 3.4680888652801514, "energia_ini_mj": 3463209466973, "energia_fim_mj": 3463211139056, "energia_gpu_j": 1672.083, "epoca": 4}
+{"fase": "val", "inicio": 1795915253.631657, "fim": 1795915253.9836218, "dur_s": 0.35196495056152344, "energia_ini_mj": 3463211139056, "energia_fim_mj": 3463211201161, "energia_gpu_j": 62.105, "epoca": 4}
+{"fase": "train", "inicio": 1795915253.9836218, "fim": 1795915257.5163362, "dur_s": 3.532714366912842, "energia_ini_mj": 3463211201161, "energia_fim_mj": 3463212863127, "energia_gpu_j": 1661.966, "epoca": 5}
+{"fase": "val", "inicio": 1795915257.5163362, "fim": 1795915257.8871489, "dur_s": 0.37081265449523926, "energia_ini_mj": 3463212863127, "energia_fim_mj": 3463212967861, "energia_gpu_j": 104.734, "epoca": 5}
+{"fase": "train", "inicio": 1795915257.8871489, "fim": 1795915261.3229718, "dur_s": 3.4358229637145996, "energia_ini_mj": 3463212967861, "energia_fim_mj": 3463214661654, "energia_gpu_j": 1693.793, "epoca": 6}
+{"fase": "val", "inicio": 1795915261.3229718, "fim": 1795915261.712103, "dur_s": 0.3891310691833496, "energia_ini_mj": 3463214661654, "energia_fim_mj": 3463214713645, "energia_gpu_j": 51.991, "epoca": 6}
+{"fase": "train", "inicio": 1795915261.712103, "fim": 1795915265.1328216, "dur_s": 3.4207186698913574, "energia_ini_mj": 3463214713645, "energia_fim_mj": 3463216413636, "energia_gpu_j": 1699.991, "epoca": 7}
+{"fase": "val", "inicio": 1795915265.1328216, "fim": 1795915265.5181663, "dur_s": 0.3853447437286377, "energia_ini_mj": 3463216413636, "energia_fim_mj": 3463216469272, "energia_gpu_j": 55.636, "epoca": 7}
+{"fase": "train", "inicio": 1795915265.5181663, "fim": 1795915268.961474, "dur_s": 3.443307638168335, "energia_ini_mj": 3463216469272, "energia_fim_mj": 3463218144097, "energia_gpu_j": 1674.825, "epoca": 8}
+{"fase": "val", "inicio": 1795915268.961474, "fim": 1795915269.3060687, "dur_s": 0.34459471702575684, "energia_ini_mj": 3463218144097, "energia_fim_mj": 3463218219552, "energia_gpu_j": 75.455, "epoca": 8}
+{"fase": "train", "inicio": 1795915269.3060687, "fim": 1795915272.7802718, "dur_s": 3.474203109741211, "energia_ini_mj": 3463218219552, "energia_fim_mj": 3463219891444, "energia_gpu_j": 1671.892, "epoca": 9}
+{"fase": "val", "inicio": 1795915272.7802718, "fim": 1795915273.1529226, "dur_s": 0.3726508617401123, "energia_ini_mj": 3463219891444, "energia_fim_mj": 3463219999209, "energia_gpu_j": 107.765, "epoca": 9}
+{"fase": "train", "inicio": 1795915273.1529226, "fim": 1795915276.702866, "dur_s": 3.549943447113037, "energia_ini_mj": 3463219999209, "energia_fim_mj": 3463221649534, "energia_gpu_j": 1650.325, "epoca": 10}
+{"fase": "val", "inicio": 1795915276.702866, "fim": 1795915277.0158973, "dur_s": 0.3130311965942383, "energia_ini_mj": 3463221649534, "energia_fim_mj": 3463221738099, "energia_gpu_j": 88.565, "epoca": 10}

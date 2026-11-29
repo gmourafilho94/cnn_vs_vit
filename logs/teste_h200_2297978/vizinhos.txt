@@ -1,0 +1,60 @@
+=== 1795905051.088474325
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|1:03
+2297939_39|mkknakaema|E006_production|8|gres:gpu:1|0:02
+2297939_38|mkknakaema|E006_production|8|gres:gpu:1|0:28
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|22:54
+=== 1795905111.120767055
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|2:03
+2297939_39|mkknakaema|E006_production|8|gres:gpu:1|1:02
+2297939_38|mkknakaema|E006_production|8|gres:gpu:1|1:28
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|23:54
+=== 1795905171.151787742
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|3:03
+2297939_40|mkknakaema|E006_production|8|gres:gpu:1|0:52
+2297939_38|mkknakaema|E006_production|8|gres:gpu:1|2:28
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|24:54
+=== 1795905231.181977690
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|4:03
+2297939_42|mkknakaema|E006_production|8|gres:gpu:1|0:32
+2297939_41|mkknakaema|E006_production|8|gres:gpu:1|0:47
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|25:54
+=== 1795905291.214578659
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|5:03
+2297939_43|mkknakaema|E006_production|8|gres:gpu:1|0:42
+2297939_42|mkknakaema|E006_production|8|gres:gpu:1|1:32
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|26:54
+=== 1795905351.245240073
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|6:03
+2297939_44|mkknakaema|E006_production|8|gres:gpu:1|0:58
+2297939_43|mkknakaema|E006_production|8|gres:gpu:1|1:42
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|27:54
+=== 1795905411.277072749
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|7:03
+2297939_46|mkknakaema|E006_production|8|gres:gpu:1|0:33
+2297939_45|mkknakaema|E006_production|8|gres:gpu:1|0:50
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|28:54
+=== 1795905471.308100163
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|8:03
+2297939_46|mkknakaema|E006_production|8|gres:gpu:1|1:33
+2297939_45|mkknakaema|E006_production|8|gres:gpu:1|1:50
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|29:54
+=== 1795905531.341380481
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|9:03
+2297939_48|mkknakaema|E006_production|8|gres:gpu:1|0:33
+2297939_47|mkknakaema|E006_production|8|gres:gpu:1|0:39
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|30:54
+=== 1795905591.374602643
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|10:03
+2297939_49|mkknakaema|E006_production|8|gres:gpu:1|0:23
+2297939_47|mkknakaema|E006_production|8|gres:gpu:1|1:39
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|31:54
+=== 1795905651.407913960
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|11:03
+2297939_51|mkknakaema|E006_production|8|gres:gpu:1|0:09
+2297939_50|mkknakaema|E006_production|8|gres:gpu:1|0:47
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|32:54
+=== 1795905711.439597331
+2297978|grmdcosta|teste-h200|8|gres:gpu:1|12:03
+2297939_52|mkknakaema|E006_production|8|gres:gpu:1|0:26
+2297939_51|mkknakaema|E006_production|8|gres:gpu:1|1:09
+2297429|mdlbarros|auto-anomaly|16|gres:gpu:1|33:54

@@ -1,0 +1,9 @@
+host=gpunode5.npad.internal
+job=2298320
+cpus_alocadas=[2, 3, 4, 5, 66, 67, 68, 69]
+CPU(s):              128
+Thread(s) per core:  2
+Socket(s):           2
+Model name:          INTEL(R) XEON(R) GOLD 6548N
+name, uuid, driver_version, power.limit [W]
+NVIDIA H200, GPU-96b05fd9-e0a4-1803-4867-87dff562ba9d, 560.35.03, 700.00 W

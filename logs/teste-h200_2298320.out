@@ -1,0 +1,110 @@
+[22:16:18] janela_base_1_inicio
+[22:19:18] janela_base_1_fim
+[22:19:18] treino_cnn_inicio
+{
+  "args": {
+    "dados": "/home/grmdcosta/geonamebase_prep_10pct",
+    "modelo": "cnn",
+    "res": 512,
+    "stem_stride": 2,
+    "patch": 32,
+    "dropout": 0.0,
+    "profundidade": 9,
+    "ocioso": 60,
+    "seed": 0,
+    "seed_divisao": 42,
+    "epocas": 10,
+    "batch": 128,
+    "lr": 0.001,
+    "workers": 6,
+    "saida": "teste_h200_2298320"
+  },
+  "inicio": "2026-11-28T22:19:30.885761",
+  "host": "gpunode5.npad.internal",
+  "slurm_job_id": "2298320",
+  "slurm_array_job_id": null,
+  "slurm_array_task_id": null,
+  "cuda_visible_devices": "0",
+  "gpu_nome": "NVIDIA H200",
+  "gpu_uuid": "GPU-96b05fd9-e0a4-1803-4867-87dff562ba9d",
+  "torch": "2.14.1+cu126",
+  "cuda": "12.6",
+  "n_treino": 9023,
+  "n_val": 966,
+  "n_classes": 90,
+  "n_parametros": 4769658
+}
+época 1/10 | 11s (dados 1s) | 842 img/s | acc tr 0.140 val 0.146 (bal 0.024)
+época 2/10 | 3s (dados 0s) | 2611 img/s | acc tr 0.180 val 0.083 (bal 0.013)
+época 3/10 | 3s (dados 0s) | 2608 img/s | acc tr 0.210 val 0.120 (bal 0.021)
+época 4/10 | 3s (dados 0s) | 2587 img/s | acc tr 0.233 val 0.160 (bal 0.025)
+época 5/10 | 4s (dados 0s) | 2539 img/s | acc tr 0.248 val 0.145 (bal 0.026)
+época 6/10 | 3s (dados 0s) | 2612 img/s | acc tr 0.271 val 0.205 (bal 0.036)
+época 7/10 | 3s (dados 0s) | 2622 img/s | acc tr 0.285 val 0.254 (bal 0.040)
+época 8/10 | 3s (dados 0s) | 2605 img/s | acc tr 0.302 val 0.275 (bal 0.050)
+época 9/10 | 3s (dados 0s) | 2584 img/s | acc tr 0.316 val 0.286 (bal 0.052)
+época 10/10 | 4s (dados 0s) | 2526 img/s | acc tr 0.329 val 0.313 (bal 0.058)
+[22:21:19] treino_cnn_fim
+[22:21:19] janela_base_2_inicio
+[22:24:19] janela_base_2_fim
+[22:24:19] treino_vit_inicio
+{
+  "args": {
+    "dados": "/home/grmdcosta/geonamebase_prep_10pct",
+    "modelo": "vit",
+    "res": 512,
+    "stem_stride": 2,
+    "patch": 32,
+    "dropout": 0.0,
+    "profundidade": 9,
+    "ocioso": 60,
+    "seed": 0,
+    "seed_divisao": 42,
+    "epocas": 10,
+    "batch": 128,
+    "lr": 0.001,
+    "workers": 6,
+    "saida": "teste_h200_2298320"
+  },
+  "inicio": "2026-11-28T22:24:23.392513",
+  "host": "gpunode5.npad.internal",
+  "slurm_job_id": "2298320",
+  "slurm_array_job_id": null,
+  "slurm_array_task_id": null,
+  "cuda_visible_devices": "0",
+  "gpu_nome": "NVIDIA H200",
+  "gpu_uuid": "GPU-96b05fd9-e0a4-1803-4867-87dff562ba9d",
+  "torch": "2.14.1+cu126",
+  "cuda": "12.6",
+  "n_treino": 9023,
+  "n_val": 966,
+  "n_classes": 90,
+  "n_parametros": 4661082
+}
+época 1/10 | 4s (dados 0s) | 2294 img/s | acc tr 0.094 val 0.110 (bal 0.014)
+época 2/10 | 2s (dados 0s) | 3663 img/s | acc tr 0.119 val 0.115 (bal 0.015)
+época 3/10 | 2s (dados 0s) | 3679 img/s | acc tr 0.126 val 0.134 (bal 0.018)
+época 4/10 | 2s (dados 0s) | 3740 img/s | acc tr 0.129 val 0.136 (bal 0.019)
+época 5/10 | 3s (dados 0s) | 3534 img/s | acc tr 0.144 val 0.147 (bal 0.020)
+época 6/10 | 2s (dados 0s) | 3600 img/s | acc tr 0.152 val 0.149 (bal 0.023)
+época 7/10 | 2s (dados 0s) | 3746 img/s | acc tr 0.170 val 0.142 (bal 0.022)
+época 8/10 | 3s (dados 0s) | 3558 img/s | acc tr 0.178 val 0.166 (bal 0.027)
+época 9/10 | 2s (dados 0s) | 3700 img/s | acc tr 0.189 val 0.168 (bal 0.026)
+época 10/10 | 3s (dados 1s) | 3453 img/s | acc tr 0.196 val 0.168 (bal 0.027)
+[22:25:54] treino_vit_fim
+[22:25:54] janela_base_3_inicio
+[22:28:54] janela_base_3_fim
+/var/tmp/slurmd.spool/job2298320/slurm_script: line 38: 3091396 Terminated              { echo -n "t"; for z in ${ZONAS};
+do
+    echo -n ",$(basename $z):$(cat $z/name)";
+done; echo; while true; do
+    echo -n "$(date +%s.%N)"; for z in ${ZONAS};
+    do
+        echo -n ",$(cat $z/energy_uj)";
+    done; echo; sleep 1;
+done; } > ${SAIDA}/rapl.csv
+/var/tmp/slurmd.spool/job2298320/slurm_script: line 38: 3091420 Terminated              { while true; do
+    echo "=== $(date +%s.%N)"; squeue -w "$(hostname -s)" -h -o "%i|%u|%j|%C|%b|%M" 2> /dev/null; sleep 60;
+done; } > ${SAIDA}/vizinhos.txt
+[22:28:54] fim
+CSVs em teste_h200_2298320/

@@ -1,0 +1,54 @@
+=== sonda de energia | job 2297878 | gpunode5.npad.internal | 2026-11-28T18:46:02-03:00
+usuário: grmdcosta | CPUs alocadas: 1 | kernel: 4.18.0-553.22.1.el8_10.x86_64
+  CPU(s):              128
+  Socket(s):           2
+  Model name:          INTEL(R) XEON(R) GOLD 6548N
+
+=== 1. RAPL via powercap (/sys/class/powercap)
+  intel-rapl:0 [package-0]: LEGÍVEL (110997860437 µJ)
+  intel-rapl:0:0 [dram]: LEGÍVEL (28292038956 µJ)
+  intel-rapl:1 [package-1]: LEGÍVEL (34415847503 µJ)
+  intel-rapl:1:0 [dram]: LEGÍVEL (61500791497 µJ)
+
+=== 2. hwmon (amd_energy e outros sensores de energia/potência)
+  nenhum sensor de energia/potência
+
+=== 3. perf (eventos power/energy-*)
+  perf_event_paranoid = 2
+  evento:   power/energy-pkg/                                  [Kernel PMU event]
+  evento:   power/energy-psys/                                 [Kernel PMU event]
+  evento:   power/energy-ram/                                  [Kernel PMU event]
+     <not supported> Joules power/energy-pkg/u                                          
+
+=== 4. SLURM: contabilização de energia
+  AcctGatherEnergyType    = acct_gather_energy/rapl
+  AcctGatherNodeFreq      = 60 sec
+  JobAcctGatherType       = jobacct_gather/linux
+     CurrentWatts=296 AveWatts=130
+
+=== 5. medição: 20s ociosa, depois 20s com carga em 4 processos
+  [ociosa] 20.0s | vCPUs usadas (tempo de CPU / tempo): 0.00
+    powercap:intel-rapl:1:package-1: 2417.9 J -> 120.8 W médios
+    powercap:intel-rapl:0:0:dram: 95.3 J -> 4.8 W médios
+    powercap:intel-rapl:0:package-0: 2362.2 J -> 118.0 W médios
+    powercap:intel-rapl:1:0:dram: 100.0 J -> 5.0 W médios
+  [carga] 20.0s | vCPUs usadas (tempo de CPU / tempo): 3.99
+    powercap:intel-rapl:1:package-1: 2562.3 J -> 128.1 W médios
+    powercap:intel-rapl:0:0:dram: 96.0 J -> 4.8 W médios
+    powercap:intel-rapl:0:package-0: 2885.4 J -> 144.3 W médios
+    powercap:intel-rapl:1:0:dram: 107.5 J -> 5.4 W médios
+  CCF [ociosa]: 4 vCPUs alocadas, 0.00 usadas -> 3.0 W estimados, 59 J
+  CCF [carga]: 4 vCPUs alocadas, 3.99 usadas -> 9.1 W estimados, 182 J
+
+=== 6. GPU alocada (NVML)
+  name, uuid, driver_version, power.draw [W], power.limit [W], enforced.power.limit [W]
+  NVIDIA H200, GPU-ac0f1736-efba-cedb-ec9b-ddaec1fa4149, 560.35.03, 78.12 W, 700.00 W, 700.00 W
+
+=== 7. sacct deste job (ConsumedEnergy só aparece se a contabilização estiver ativa)
+  JobID|Elapsed|TotalCPU|ConsumedEnergyRaw|NodeList
+  2297878|00:00:42|00:00:00||gpunode5
+  2297878.batch|00:00:42|00:00:00|0|gpunode5
+  2297878.extern|00:00:42|00:00:00|0|gpunode5
+  (rode de novo depois que o job terminar: sacct -j 2297878 -o JobID,Elapsed,ConsumedEnergyRaw)
+
+=== fim | resultado em sonda_energia_2297878.txt
