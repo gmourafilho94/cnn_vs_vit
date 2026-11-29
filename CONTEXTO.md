@@ -102,3 +102,16 @@ pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
   calibração por pulsos (W por vCPU ocupada) e CCF genérico como referência.
 - Próximo: no NPAD, venv com `requirements.txt` (torch 2.14.1+cu126, driver 560.35), `sbatch teste_h200.sbatch`
   (smoke test + teste da metodologia de CPU), trazer `teste_h200_<job>/` para validar os CSVs.
+
+## Estado em 2026-11-28 (noite): metodologia de CPU validada, pipeline completo pronto
+- Job 2297978 falhou: o `__getitem__` do Dataset perdeu o rótulo numa edição (corrigido em 9e3952f).
+- Job 2298320 (teste_h200.sbatch, 10% dos dados, 10 épocas, gpunode5):
+  - bases do nó (RAPL, CPU + DRAM) 250,4 / 250,7 / 252,5 W (±0,5) com vizinhos trocando a cada minuto;
+  - CNN +26,5 W acima da base (3,25 vCPUs → 8,1 W/vCPU); ViT +31,9 W (4,52 vCPUs → 7,1 W/vCPU);
+    calibração por pulsos deu 8,5 W/vCPU; CCF 1,54 → CCF subestima a CPU 4–6×;
+  - CPU ≈ 7% (CNN) e 10% (ViT) da energia da GPU; H200 ~2.600 (CNN) e ~3.500 (ViT) img/s; GPU parada ~125 W.
+  - termo de rede do CCF com contadores do nó media ~4 GB/min dos vizinhos → excluído do total.
+- `treino.sbatch` agora: gpu-4-h200, 8 CPUs, 128G, 4 h; preprocess se faltar `rotulos.npy`; cache do `.npy`;
+  janelas `base_antes`/`base_depois` de 180 s; RAPL, nvidia-smi e squeue em `run_<modelo>_<seed>_*`.
+- `analise_energia.py` calcula a CPU pelo RAPL; `analise_comparativa.py` ganhou colunas e a fig. 7.
+- Estimativa do completo: CNN ~35 s/época, ~20 min por execução; 20 execuções + janelas ≈ 9–10 h.

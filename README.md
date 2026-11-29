@@ -28,8 +28,8 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 | Critério de equilíbrio | **Número de parâmetros igual (±3%)**. O custo de cálculo por imagem pode diferir: isso é resultado, não algo a corrigir |
 | Fase medida | Somente o treino |
 | Repetições | 10 seeds por modelo (0–9) |
-| Infraestrutura | [NPAD/UFRN](https://npad.ufrn.br/npad/hardware), partição `gpu-8-h100` (2× AMD EPYC 9654, 3 TB RAM, 8× NVIDIA H100 80 GB SXM5), via SLURM, 1 GPU por execução |
-| Método energético | Cloud Carbon Footprint (CCF), como em [Saavedra et al., arXiv:2510.26413](https://arxiv.org/abs/2510.26413), estendido com um termo de GPU e validado com o contador de energia do NVML |
+| Infraestrutura | [NPAD/UFRN](https://npad.ufrn.br/npad/hardware), partição `gpu-4-h200` (gpunode5: 2× Intel Xeon Gold 6548N, 4× NVIDIA H200), via SLURM, 1 GPU e 8 vCPUs por execução. A `gpu-8-h100` planejada estava em manutenção |
+| Método energético | Cloud Carbon Footprint (CCF), como em [Saavedra et al., arXiv:2510.26413](https://arxiv.org/abs/2510.26413), estendido com um termo de GPU. Validado com medições: GPU pelo contador de energia do NVML, CPU + DRAM pelo RAPL do nó, acima de uma linha de base |
 | Região de carbono | Intensidade horária calculada com dados abertos do ONS, subsistema Nordeste (o NPAD fica em Natal/RN) |
 
 ## Arquivos
@@ -42,7 +42,9 @@ Isso dá épocas de minutos, e não de segundos. A telemetria a 1 s passa a ter 
 | `analise_energia.py` | Energia (CCF + GPU) a partir dos dados brutos, comparada ao NVML |
 | `analise_comparativa.py` | Tabelas, figuras e guia para o relatório (só numpy, pandas e matplotlib); gera `<saída>/relatorio/` |
 | `simular_no.sh` | Simula localmente a alocação de um nó do SLURM e roda o pipeline inteiro |
-| `treino.sbatch` | Ponto de entrada no SLURM (`sbatch treino.sbatch`); também roda localmente com `bash treino.sbatch` e variáveis de ambiente |
+| `treino.sbatch` | Ponto de entrada no SLURM (`sbatch treino.sbatch`): preprocess (se faltar), cache, janelas de base, treino e coletores (RAPL, nvidia-smi, squeue); também roda localmente com `bash treino.sbatch` e variáveis de ambiente |
+| `teste_h200.sbatch` | Teste da metodologia de CPU (10% dos dados, 10 épocas, janelas de base entre os treinos); validado no job 2298320 |
+| `sonda_energia.sbatch` | Sonda: quais fontes de energia o usuário lê no nó, mais a calibração do RAPL por pulsos (W por vCPU ocupada) |
 | `configs/energy.yaml` | Constantes de energia e carbono, usadas só na análise |
 | `docs/metodologia_energia.md` | Fórmulas, constantes e fontes do cálculo de energia e carbono |
 | `docs/pendencias.md` | Decisões em aberto e riscos |
@@ -139,11 +141,13 @@ A medição segue o método do artigo de referência, que **estima** a energia a
 | `run_<modelo>_<seed>_epocas.csv` | Por época: tempo total, tempo esperando dados, tempo de cálculo, img/s, perda, acurácia geral e balanceada de treino e validação, memória máxima da GPU | Implementado |
 | `run_<modelo>_<seed>_meta.json` | Argumentos, host, IDs do SLURM, GPU e UUID, versões, nº de parâmetros, tempo total, acurácia final | Implementado |
 | `run_<modelo>_<seed>_gpu.csv` | `nvidia-smi` a cada 1 s: uso, memória, potência, temperatura, clock, por UUID | Implementado |
-| `run_<modelo>_<seed>_vizinhos.txt` | Jobs no mesmo nó no início do treino | Implementado |
+| `run_<modelo>_<seed>_vizinhos.txt` | Jobs no mesmo nó, a cada 60 s, durante toda a execução | Implementado |
+| `run_<modelo>_<seed>_rapl.csv` | Contadores RAPL do nó (2 pacotes de CPU + 2 DRAM) a cada 1 s, com `_rapl_faixa.csv` (valor em que cada contador volta a zero) | Implementado (`treino.sbatch`) |
+| `run_<modelo>_<seed>_marcas.csv` | Horário de cada etapa: cache, `base_antes`, treino, `base_depois` | Implementado (`treino.sbatch`) |
 | `run_<modelo>_<seed>_telemetria.csv` | A cada 1 s, com a fase corrente: % de CPU, RSS e PSS do processo de treino **e dos workers**; uso, memória, potência, energia acumulada, temperatura e clock da GPU alocada (NVML, pelo UUID); CPU, memória e rede do nó | Implementado (`telemetria.py`) |
 | `run_<modelo>_<seed>_fases.jsonl` | Início, fim e energia do NVML de cada fase: `idle_baseline` (60 s com a GPU parada), `train` e `val` de cada época, gravados depois de `torch.cuda.synchronize()` | Implementado |
 | `run_<modelo>_<seed>_no.json` | `lscpu`, vCPUs do nó e alocadas, memória, `nvidia-smi -q`, driver, limite de potência, `scontrol show job`, variáveis `SLURM_*`, versões, commit do git | Implementado |
-| `run_<modelo>_<seed>_energia.json` | CCF por fase e componente, energia NVML, erro do CCF na GPU, J/imagem (`analise_energia.py`) | Implementado |
+| `run_<modelo>_<seed>_energia.json` | CCF por fase e componente, energia NVML, erro do CCF na GPU, CPU + DRAM medidas pelo RAPL acima da base, J/imagem (`analise_energia.py`) | Implementado |
 | Carbono (ONS) e `sacct` | CO₂e e segunda referência de energia | A implementar |
 
 A memória usada no CCF é o **PSS**, e não o RSS. Os workers leem o mesmo `.npy` por memmap, e o RSS contaria as mesmas páginas uma vez por processo.
@@ -161,12 +165,26 @@ E_cpu     = (vCPU_min × N_vCPU + (vCPU_max − vCPU_min) × U_vCPU) × t
 E_mem     = 0,000392 kWh/(GB·h) × memória média (GB) × t
 E_gpu     = (P_min + (P_max − P_min) × U_gpu) × N_gpu × t          ← extensão (o artigo não tem GPU)
 E_storage = 0,0012 kWh/(TB·h) × armazenamento reservado (TB) × t
-E_net     = 0,001 kWh/GB × tráfego de rede (GB)
+E_net     = 0,001 kWh/GB × tráfego de rede (GB)   ← fora do total (ver abaixo)
 
 E_total   = (E_cpu + E_mem + E_gpu + E_storage + E_net) × PUE
 ```
 
-As constantes e suas fontes estão em [docs/metodologia_energia.md](docs/metodologia_energia.md) e `configs/energy.yaml` (EPYC 4ª geração: 0,739 / 2,282 W por vCPU; H100: `P_max` = 700 W; PUE 1,17 até o NPAD informar o real).
+As constantes e suas fontes estão em [docs/metodologia_energia.md](docs/metodologia_energia.md) e `configs/energy.yaml` (EPYC 4ª geração: 0,739 / 2,282 W por vCPU; H200: `P_max` = 700 W; PUE 1,17 até o NPAD informar o real).
+
+O termo de rede fica fora do total: o psutil só dá os contadores do nó inteiro, que no nó compartilhado registraram ~4 GB/min de tráfego dos vizinhos com a nossa GPU parada. O treino lê o `.npy` do cache de páginas, aquecido antes da medição.
+
+### CPU medida: linha de base do nó
+
+O RAPL mede o nó inteiro, que é compartilhado. Cada execução fica entre duas janelas sem treino (`JANELA`, 180 s):
+
+```
+base       = média da potência do nó (CPU + DRAM) nas janelas antes e depois
+E_cpu_med  = (potência média do nó na fase − base) × duração da fase
+W_por_vCPU = (potência na fase − base) / vCPUs ocupadas (psutil)
+```
+
+No teste (job 2298320), as bases variaram menos de 2 W (~250 W) com vizinhos entrando e saindo, e o treino ficou +26 a 32 W acima: 7–8 W por vCPU ocupada, igual à calibração por pulsos (8,5 W) e 4–6× o coeficiente do CCF (1,54 W). A parte estática do nó (a base) é dividida com os outros jobs e não entra.
 
 ### Carbono
 
@@ -179,7 +197,7 @@ A intensidade horária vem do dataset aberto do ONS *Geração por Usina em Base
 
 ### Validação
 
-O CCF é um modelo de estimativa. O contador de energia do NVML dá a **energia real da GPU**, e comparar as duas mede o erro do método do artigo quando estendido para GPU. Esse erro é um resultado do trabalho.
+O CCF é um modelo de estimativa. O contador de energia do NVML dá a **energia real da GPU**, e o RAPL acima da base dá a **CPU + DRAM real** atribuível ao treino. Comparar cada uma com o CCF mede o erro do método do artigo (fig. 4 e fig. 7 da análise). Esse erro é um resultado do trabalho.
 
 ## Referências
 

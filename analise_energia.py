@@ -25,6 +25,42 @@ def media(xs):
     return sum(xs) / len(xs) if xs else float("nan")
 
 
+def ler_rapl(prefixo):
+    """Série de potência do nó (soma dos pacotes de CPU + DRAM, RAPL) e marcas de tempo do treino.sbatch.
+
+    Devolve (série [(t_ini, t_fim, W)], marcas {evento: t}) ou None se não houver RAPL (ex.: teste local).
+    """
+    arq, faixa, marcas = (Path(f"{prefixo}_{s}.csv") for s in ("rapl", "rapl_faixa", "marcas"))
+    if not (arq.exists() and faixa.exists() and marcas.exists()):
+        return None
+    linhas = list(csv.reader(open(arq)))
+    cab, zonas = linhas[0], linhas[0][1:]
+    if not zonas:
+        return None
+    maxr = dict(l.strip().rsplit(",", 1) for l in open(faixa) if l.strip())
+    dados = [[float(x) for x in l] for l in linhas[1:] if len(l) == len(cab)]   # última linha pode estar cortada
+    serie = []
+    for a, b in zip(dados, dados[1:]):
+        j = 0.0
+        for k, z in enumerate(zonas, 1):
+            d = b[k] - a[k]
+            j += (d + int(maxr[z]) if d < 0 else d) / 1e6     # contador volta a zero em max_energy_range_uj
+        serie.append((a[0], b[0], j / (b[0] - a[0])))
+    m = {ev: float(t) for t, ev in (l.strip().split(",", 1) for l in list(open(marcas))[1:] if l.strip())}
+    return serie, m
+
+
+def potencia_media(serie, janelas):
+    """Potência média do nó nos intervalos dados, ponderada pela sobreposição com cada amostra."""
+    e = t = 0.0
+    for ini, fim in janelas:
+        for a, b, w in serie:
+            s = min(b, fim) - max(a, ini)
+            if s > 0:
+                e, t = e + w * s, t + s
+    return e / t if t else float("nan")
+
+
 def analisar(prefixo):
     fases = [json.loads(l) for l in open(f"{prefixo}_fases.jsonl")]
     no = json.load(open(f"{prefixo}_no.json"))
@@ -47,6 +83,17 @@ def analisar(prefixo):
     armaz_tb = (npy.stat().st_size if npy.exists() else 0) / 1e12
     n_vcpu = no["vcpus_alocadas"]
 
+    # Linha de base do nó (RAPL): média das janelas sem treino antes e depois desta execução
+    rapl = ler_rapl(prefixo)
+    base = None
+    if rapl:
+        serie, mc = rapl
+        antes = potencia_media(serie, [(mc["base_antes_inicio"], mc["base_antes_fim"])])
+        depois = potencia_media(serie, [(mc["base_depois_inicio"], mc["base_depois_fim"])])
+        base = (antes + depois) / 2
+        base_info = {"base_antes_w": antes, "base_depois_w": depois, "base_w": base,
+                     "deriva_w": depois - antes, "janela_s": mc["base_antes_fim"] - mc["base_antes_inicio"]}
+
     por_tipo = {}
     for tipo in ["idle_baseline", "train", "val"]:
         ocorr = [f for f in fases if f["fase"] == tipo]
@@ -68,25 +115,45 @@ def analisar(prefixo):
             "mem": K["memory"]["kwh_per_gb_hour"] * mem_gb * t_h,
             "gpu": (p_min + (p_max - p_min) * u_gpu) * t_h / 1000,
             "armazenamento": K["storage"]["kwh_per_tb_hour"] * armaz_tb * t_h,
-            "rede": K["network"]["kwh_per_gb"] * rede_gb,
+            # contadores do nó inteiro: num nó compartilhado medem o tráfego dos vizinhos (~4 GB/min no
+            # gpunode5 com a GPU parada). O treino lê do cache de páginas, então só entra se o yaml pedir.
+            "rede": K["network"]["kwh_per_gb"] * rede_gb if K["network"].get("usar_contador_do_no") else 0.0,
         }
         total = sum(e.values()) * K["datacenter"]["pue"]
         gpu_nvml = sum(f["energia_gpu_j"] for f in ocorr) / 3.6e6
         por_tipo[tipo] = {
             "ocorrencias": len(ocorr), "dur_s": t_h * 3600, "amostras": len(am),
-            "u_vcpu": u_vcpu, "mem_pss_gb": mem_gb, "u_gpu": u_gpu, "rede_gb": rede_gb,
+            "u_vcpu": u_vcpu, "mem_pss_gb": mem_gb, "u_gpu": u_gpu, "rede_no_gb": rede_gb,
             "kwh_ccf": e, "kwh_ccf_total_com_pue": total,
             "kwh_gpu_nvml": gpu_nvml, "potencia_media_nvml_w": gpu_nvml * 3.6e6 / (t_h * 3600),
             "erro_gpu_ccf_vs_nvml_pct": 100 * (e["gpu"] - gpu_nvml) / gpu_nvml if gpu_nvml else None,
+            # parte do CCF que depende do uso (comparável ao acréscimo medido pelo RAPL)
+            "kwh_ccf_cpu_dinamico": (K["cpu"]["vcpu_max_w"] - K["cpu"]["vcpu_min_w"]) * u_vcpu * t_h / 1000,
         }
+        if base is not None:
+            p = potencia_media(serie, [(f["inicio"], f["fim"]) for f in ocorr])
+            delta = p - base
+            por_tipo[tipo]["rapl"] = {
+                "potencia_no_w": p, "acima_da_base_w": delta,
+                "kwh_cpu_dram": delta * t_h / 1000,          # energia de CPU + DRAM atribuída a este treino
+                "w_por_vcpu": delta / u_vcpu if u_vcpu > 0.1 else None,
+            }
     res = {"execucao": Path(prefixo).name, "gpu": no["gpu_nome"], "p_min_w": p_min, "p_max_w": p_max,
            "origem_p_max": origem_pmax, "n_vcpu": n_vcpu, "armazenamento_tb": armaz_tb,
            "pue": K["datacenter"]["pue"], "fases": por_tipo,
            "n_img_treino_processadas": meta["n_treino"] // a["batch"] * a["batch"] * a["epocas"]}
+    if base is not None:
+        res["rapl"] = base_info
     tr = por_tipo.get("train")
     if tr:
         res["j_por_imagem_nvml"] = tr["kwh_gpu_nvml"] * 3.6e6 / res["n_img_treino_processadas"]
         res["j_por_imagem_ccf"] = tr["kwh_ccf_total_com_pue"] * 3.6e6 / res["n_img_treino_processadas"]
+        if "rapl" in tr:
+            # energia medida: GPU (NVML) + CPU e DRAM acima da base (RAPL); memória e rede ficam no CCF
+            med = tr["kwh_gpu_nvml"] + tr["rapl"]["kwh_cpu_dram"]
+            res["kwh_medido_treino"] = med
+            res["kwh_medido_treino_com_pue"] = med * K["datacenter"]["pue"]
+            res["j_por_imagem_medido"] = med * 3.6e6 / res["n_img_treino_processadas"]
     Path(f"{prefixo}_energia.json").write_text(json.dumps(res, indent=2))
     return res
 
@@ -106,3 +173,15 @@ for fases in sorted(Path(args.pasta).glob("run_*_fases.jsonl")):
     if "j_por_imagem_nvml" in r:
         print(f"treino: {r['j_por_imagem_nvml']:.2f} J/imagem (GPU, NVML) | "
               f"{r['j_por_imagem_ccf']:.2f} J/imagem (CCF total com PUE)")
+    if "rapl" in r:
+        b = r["rapl"]
+        print(f"RAPL do nó: base {b['base_w']:.1f} W (antes {b['base_antes_w']:.1f}, depois {b['base_depois_w']:.1f}, "
+              f"deriva {b['deriva_w']:+.1f} W, janelas de {b['janela_s']:.0f} s)")
+        for tipo, f in r["fases"].items():
+            x = f["rapl"]
+            wv = f"{x['w_por_vcpu']:.1f} W/vCPU" if x["w_por_vcpu"] else "-"
+            print(f"  {tipo:<14}{x['potencia_no_w']:>7.1f} W  acima da base {x['acima_da_base_w']:+6.1f} W  {wv:>13}"
+                  f"  CPU+DRAM {x['kwh_cpu_dram']*1e3:6.2f} Wh  (CCF CPU dinâmico {f['kwh_ccf_cpu_dinamico']*1e3:5.2f} Wh)")
+        print(f"treino medido (NVML + RAPL): {r['kwh_medido_treino']*1e3:.2f} Wh | {r['j_por_imagem_medido']:.2f} J/imagem")
+    else:
+        print("RAPL: sem dados (fora do NPAD ou execução sem janelas de base)")

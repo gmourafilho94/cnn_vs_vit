@@ -11,7 +11,7 @@ Gera em PASTA_DE_SAIDA/relatorio/:
     resumo_modelos.csv       média, desvio padrão e n por modelo
     componentes_ccf.csv      energia CCF por componente e fase, por modelo
     epocas_todas.csv         todas as épocas de todas as execuções, com energia acumulada
-    fig1_potencia_tempo.png ... fig6_tempo_dados_calculo.png
+    fig1_potencia_tempo.png ... fig7_cpu_rapl_ccf.png (a 7 só com RAPL)
     guia_relatorio.md        números-chave, leitura de cada figura e ressalvas
 """
 import json
@@ -92,6 +92,14 @@ for arq in sorted(PASTA.glob("run_*_energia.json")):
         "melhor_epoca_bal": int(melhor.epoca), "melhor_acc_bal_val": melhor.acc_bal_val,
         "energia_ate_melhor_wh": melhor.energia_gpu_acum_wh,
         "frac_tempo_esperando_dados": ep.t_dados_tr.sum() / ep.t_epoca.sum(),
+        # CPU + DRAM medidos pelo RAPL acima da linha de base do nó (NaN quando não há RAPL, ex.: teste local)
+        "ccf_cpu_dinamico_wh": f_tr["kwh_ccf_cpu_dinamico"] * 1e3,
+        "cpu_rapl_wh": f_tr["rapl"]["kwh_cpu_dram"] * 1e3 if "rapl" in f_tr else np.nan,
+        "acima_base_w": f_tr["rapl"]["acima_da_base_w"] if "rapl" in f_tr else np.nan,
+        "w_por_vcpu_rapl": (f_tr["rapl"]["w_por_vcpu"] or np.nan) if "rapl" in f_tr else np.nan,
+        "base_no_w": en["rapl"]["base_w"] if "rapl" in en else np.nan,
+        "deriva_base_w": en["rapl"]["deriva_w"] if "rapl" in en else np.nan,
+        "energia_medida_wh": en["kwh_medido_treino"] * 1e3 if "kwh_medido_treino" in en else np.nan,
     })
     for tipo, f in en["fases"].items():
         for comp, kwh in f["kwh_ccf"].items():
@@ -263,6 +271,40 @@ fig.suptitle("Para onde vai o tempo de cada época", x=0.01, ha="left", fontsize
 fig.tight_layout()
 salvar(fig, "fig6_tempo_dados_calculo.png")
 
+# ---------------------------------------------------------------- fig 7: CPU medida (RAPL) × estimada (CCF)
+tem_rapl = res.cpu_rapl_wh.notna().any()
+if tem_rapl:
+    fig, axs = plt.subplots(1, 2, figsize=(10, 2.2 + 0.5 * len(modelos)))
+    for i, m in enumerate(modelos):
+        d = res[res.modelo == m]
+        for j, (col, rot, alfa) in enumerate([("cpu_rapl_wh", "Medida (RAPL, acima da base)", 1.0),
+                                               ("ccf_cpu_dinamico_wh", "Estimada (CCF, parte dinâmica)", 0.35)]):
+            y = i + (j - 0.5) * 0.36
+            axs[0].barh(y, d[col].mean(), height=0.32, color=COR[m], alpha=alfa, edgecolor="white", linewidth=2,
+                        xerr=d[col].std(ddof=1) if len(d) > 1 else None, error_kw={"ecolor": TEXTO2, "lw": 1})
+            rotulo(axs[0], d[col].mean(), y, f"{d[col].mean():.2f} Wh · {rot}")
+        wv = d.w_por_vcpu_rapl
+        axs[1].scatter(wv, np.full(len(wv), i), s=60, color=COR[m], edgecolor="white", linewidth=2, zorder=3)
+        axs[1].annotate(f"{wv.mean():.1f} W/vCPU", (wv.max(), i), xytext=(8, 0), textcoords="offset points",
+                        va="center", fontsize=8, color=TEXTO)
+    ccf_w = 2.2822 - 0.7391      # parte dinâmica do CCF por vCPU (configs/energy.yaml, EPYC 4ª ger.)
+    axs[1].axvline(ccf_w, color=TEXTO2, lw=1, ls="--")
+    axs[1].annotate(f"CCF: {ccf_w:.2f}", (ccf_w, 1.0), xycoords=("data", "axes fraction"), xytext=(4, -2),
+                    textcoords="offset points", fontsize=8, color=TEXTO2, va="top")
+    for ax in axs:
+        ax.set_yticks(range(len(modelos)), [NOME[m] for m in modelos])
+        ax.invert_yaxis()
+        ax.grid(axis="y", visible=False)
+    axs[0].set_xlim(right=axs[0].get_xlim()[1] * 2.2)
+    axs[0].set_xlabel("Energia de CPU + DRAM no treino (Wh)")
+    axs[0].set_title("Energia de CPU: medida × estimada", loc="left")
+    axs[1].set_xlim(0, max(res.w_por_vcpu_rapl.max() * 1.35, 4))
+    axs[1].set_ylim(len(modelos) - 0.5, -0.5)
+    axs[1].set_xlabel("W por vCPU ocupada (cada ponto = uma seed)")
+    axs[1].set_title("Custo de cada vCPU no nó", loc="left")
+    fig.tight_layout()
+    salvar(fig, "fig7_cpu_rapl_ccf.png")
+
 # ---------------------------------------------------------------- guia para o relatório
 a, b = (modelos + [None])[:2]
 r = res.groupby("modelo").mean(numeric_only=True)
@@ -296,7 +338,15 @@ for col, nome, fmt in [
     ("melhor_epoca_bal", "Época da melhor acurácia balanceada", "{:.0f}"),
     ("energia_ate_melhor_wh", "Energia da GPU até essa época (Wh)", "{:.2f}"),
     ("frac_tempo_esperando_dados", "Fração do tempo esperando dados", "{:.1%}"),
-]:
+] + ([
+    ("cpu_rapl_wh", "CPU + DRAM no treino, RAPL acima da base (Wh)", "{:.2f}"),
+    ("ccf_cpu_dinamico_wh", "CPU no treino, CCF parte dinâmica (Wh)", "{:.2f}"),
+    ("w_por_vcpu_rapl", "W por vCPU ocupada (RAPL)", "{:.1f}"),
+    ("acima_base_w", "Potência do nó acima da base no treino (W)", "{:.1f}"),
+    ("base_no_w", "Linha de base do nó (W)", "{:.1f}"),
+    ("deriva_base_w", "Deriva da base, depois − antes (W)", "{:+.1f}"),
+    ("energia_medida_wh", "Energia medida no treino, NVML + RAPL (Wh)", "{:.2f}"),
+] if tem_rapl else []):
     linhas.append(f"| {nome} | " + " | ".join(media_dp(col, m, fmt) for m in modelos) + " |")
 linhas.append("")
 if b:
@@ -317,8 +367,18 @@ if b:
         f"- **CPU reservada × usada:** usou-se em média {r.loc[a, 'u_vcpu_medio']:.1f} e "
         f"{r.loc[b, 'u_vcpu_medio']:.1f} das {int(r.loc[a, 'n_vcpu'])} vCPUs alocadas; no CCF, a parcela mínima "
         "por vCPU reservada domina o termo de CPU.",
-        "",
     ]
+    if tem_rapl:
+        linhas += [
+            f"- **CPU medida × CCF:** o RAPL atribui {r.loc[a, 'cpu_rapl_wh']:.2f} Wh ({NOME[a]}) e "
+            f"{r.loc[b, 'cpu_rapl_wh']:.2f} Wh ({NOME[b]}) de CPU + DRAM ao treino, contra "
+            f"{r.loc[a, 'ccf_cpu_dinamico_wh']:.2f} e {r.loc[b, 'ccf_cpu_dinamico_wh']:.2f} Wh da parte dinâmica do CCF "
+            f"({r.loc[a, 'w_por_vcpu_rapl']:.1f} e {r.loc[b, 'w_por_vcpu_rapl']:.1f} W por vCPU ocupada, contra "
+            f"{2.2822 - 0.7391:.2f} W do CCF). Ver a fig. 7.",
+            f"- **CPU em relação à GPU:** {100 * r.loc[a, 'cpu_rapl_wh'] / r.loc[a, 'energia_gpu_nvml_wh']:.0f}% "
+            f"({NOME[a]}) e {100 * r.loc[b, 'cpu_rapl_wh'] / r.loc[b, 'energia_gpu_nvml_wh']:.0f}% ({NOME[b]}).",
+        ]
+    linhas += [""]
 linhas += [
     "## 3. Figuras e o que cada uma sustenta", "",
     "| Figura | Pergunta que responde | Seção sugerida |", "|---|---|---|",
@@ -328,6 +388,8 @@ linhas += [
     "| `fig4_erro_ccf_gpu.png` | O modelo linear do CCF serve para GPU? Em que fase erra mais? | Discussão: validade do método |",
     "| `fig5_eficiencia.png` | Energia por imagem, vazão e potência lado a lado | Resultados: eficiência |",
     "| `fig6_tempo_dados_calculo.png` | O pipeline de dados limita o treino? | Metodologia (validade da medição) |",
+] + (["| `fig7_cpu_rapl_ccf.png` | A estimativa de CPU do CCF bate com a medida no nó? | Discussão: validade do método |"]
+     if tem_rapl else []) + [
     "",
     "## 4. Estrutura sugerida", "",
     "1. **Introdução:** custo energético de treinar redes; pergunta CNN × ViT com parâmetros equilibrados.",
@@ -339,7 +401,12 @@ linhas += [
     "6. **Conclusão.**",
     "",
     "## 5. Ressalvas a declarar", "",
-    "- Nó compartilhado (sem `--exclusive`): métricas do nó podem incluir outros jobs.",
+    "- Nó compartilhado (sem `--exclusive`): a CPU é a potência do nó acima da linha de base "
+    "(janelas sem treino antes e depois de cada execução); variações dos vizinhos durante o treino viram ruído, "
+    "reduzido pela média das seeds. A deriva da base está na tabela 1.",
+    "- O termo de rede do CCF ficou fora: os contadores do nó medem o tráfego dos vizinhos; "
+    "o treino lê o `.npy` do cache de páginas, aquecido antes da medição (a leitura inicial do disco de rede não entra).",
+    "- Fora da medição também: o preprocess e a parte estática do nó (base), que é dividida com os outros jobs.",
     "- Memória no CCF usa PSS, que inclui as páginas do `.npy` lidas por memmap.",
     "- `P_max` do CCF vem do TDP do `energy.yaml` só quando a GPU é a do yaml; senão usa o limite de potência do NVML.",
     "- Carbono (ONS) ainda não calculado.",

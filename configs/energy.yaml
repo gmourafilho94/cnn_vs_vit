@@ -1,12 +1,16 @@
 # Constantes do modelo de energia e carbono.
 # Base: Cloud Carbon Footprint (CCF), como em Saavedra, Mendes e Ferreira,
 # "Environmental Impact of CI/CD Pipelines", arXiv:2510.26413.
-# O cálculo é feito depois do treino (analysis/compute_energy.py), a partir da
+# O cálculo é feito depois do treino (analise_energia.py), a partir da
 # telemetria bruta. Mudar um valor aqui NÃO exige treinar de novo.
 
 cpu:
-  # Watts por vCPU (thread de hardware). O nó gpu-8-h100 do NPAD usa
-  # 2x AMD EPYC 9654 (4ª geração, Genoa). Coeficientes do CCF para "EPYC 4th Gen":
+  # Watts por vCPU (thread de hardware). ESTIMATIVA DE REFERÊNCIA: a CPU do treino é MEDIDA pelo
+  # RAPL do nó (acima da linha de base; ver analise_energia.py). O CCF fica ao lado para comparação.
+  # O experimento roda no gpu-4-h200 (gpunode5, 2x Intel Xeon Gold 6548N). Mantivemos os coeficientes
+  # da partição planejada originalmente (gpu-8-h100: 2x AMD EPYC 9654, 4ª geração), não os do Xeon.
+  # Calibração no gpunode5 (job 2297878) e treino (job 2298320): 7-8,5 W por vCPU ocupada,
+  # contra 1,54 W do CCF abaixo. Coeficientes do CCF para "EPYC 4th Gen":
   # https://github.com/cloud-carbon-footprint/ccf-coefficients
   #   output/coefficients-aws-use.csv  -> min 0.7391, max 2.2822  (usado)
   #   output/coefficients-gcp-use.csv  -> min 0.7391, max 2.1959
@@ -25,16 +29,20 @@ storage:
 
 network:
   kwh_per_gb: 0.001              # artigo / CCF
+  # false: o termo de rede fica fora do total. O psutil só dá os contadores do nó inteiro, que no
+  # gpunode5 (compartilhado) registraram ~4 GB/min de tráfego dos vizinhos com a nossa GPU parada.
+  # O treino lê o .npy do cache de páginas (aquecido antes da medição), então o tráfego próprio é ~0.
+  usar_contador_do_no: false
 
 gpu:
   # Extensão do método: o artigo exclui GPU. Aplicamos a mesma forma do CCF,
   # P = P_min + (P_max - P_min) * utilização, por GPU alocada.
   # O NVML também mede a energia real da GPU; ela é reportada lado a lado
   # para validar a estimativa.
-  model: NVIDIA H100 80GB SXM5
-  min_w: measured                # measured = potência média na fase ociosa (idle_baseline)
-  min_w_fallback: 70.0           # usado só se não houver fase ociosa medida
-  max_w: 700.0                   # TDP do H100 SXM5 (datasheet da NVIDIA)
+  model: NVIDIA H200
+  min_w: measured                # measured = potência média na fase ociosa (idle_baseline); ~125 W na H200
+  min_w_fallback: 125.0          # usado só se não houver fase ociosa medida
+  max_w: 700.0                   # TDP da H200 SXM (datasheet da NVIDIA); igual ao limite do NVML no gpunode5
 
 datacenter:
   # Região "South America". O artigo só dá um valor agregado para as Américas
