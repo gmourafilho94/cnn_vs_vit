@@ -115,3 +115,13 @@ pedir previsões antes de rodar, e ser honesto sobre o que não se sabe.
   janelas `base_antes`/`base_depois` de 180 s; RAPL, nvidia-smi e squeue em `run_<modelo>_<seed>_*`.
 - `analise_energia.py` calcula a CPU pelo RAPL; `analise_comparativa.py` ganhou colunas e a fig. 7.
 - Estimativa do completo: CNN ~35 s/época, ~20 min por execução; 20 execuções + janelas ≈ 9–10 h.
+
+## 2026-11-28 (madrugada): array 2298392 rodando; custo da telemetria descontado na análise
+- Tarefa 0 (CNN s0, completo): preprocess 6 min, cache 12 s, 30 épocas de 33→39 s, acc val 49,1%, bal 21,8%.
+- A leitura do PSS (`memory_full_info`, /proc/<pid>/smaps) custa ~9 ms por GB de RSS. Com o `.npy`
+  mapeado em 13 processos (~450 GB de RSS somado), cada amostra levava ~4 s e a thread ocupava ~1 vCPU,
+  que entra no psutil e no RAPL. O `t_dados` também subiu de 1 para 7 s por época (provável efeito).
+- Decisão: não reiniciar o array; `analise_energia.py` estima a vCPU da telemetria (intervalo/RSS das
+  amostras atrasadas) e desconta do uso de vCPU e, proporcionalmente, do RAPL acima da base.
+  CNN s0: 0,94 de 4,36 vCPU; +27,7 → +21,7 W. O `telemetria.py` ficou igual ao que roda no NPAD.
+- Ressalva para o relatório: a lentidão extra nos dados (e a energia de GPU correspondente) não é descontada.

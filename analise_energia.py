@@ -61,6 +61,21 @@ def potencia_media(serie, janelas):
     return e / t if t else float("nan")
 
 
+def custo_telemetria(amostras):
+    """Segundos de CPU gastos por amostra, por GB de RSS, lendo o PSS (memory_full_info).
+
+    O PSS vem de /proc/<pid>/smaps, que percorre as tabelas de páginas: o custo cresce com a memória
+    mapeada. No NPAD (job 2298392), com o .npy de 79 GB mapeado em 13 processos, cada amostra levava
+    ~4 s e a thread de telemetria ocupava uma vCPU inteira, que entra no psutil e no RAPL do treino.
+    Quando a amostra atrasa (intervalo > 1,5 s), a thread passou o intervalo inteiro lendo:
+    custo = intervalo / RSS. A mediana dessas razões dá o custo por GB da execução.
+    """
+    xs = sorted((x for v in amostras.values() for x in v), key=lambda x: x["t"])
+    r = [(b["t"] - a["t"]) / b["proc_rss_gb"] for a, b in zip(xs, xs[1:])
+         if b["t"] - a["t"] > 1.5 and b["proc_rss_gb"] > 0]
+    return sorted(r)[len(r) // 2] if len(r) >= 5 else 0.0
+
+
 def analisar(prefixo):
     fases = [json.loads(l) for l in open(f"{prefixo}_fases.jsonl")]
     no = json.load(open(f"{prefixo}_no.json"))
@@ -94,6 +109,8 @@ def analisar(prefixo):
         base_info = {"base_antes_w": antes, "base_depois_w": depois, "base_w": base,
                      "deriva_w": depois - antes, "janela_s": mc["base_antes_fim"] - mc["base_antes_inicio"]}
 
+    k_tele = custo_telemetria(amostras)      # s de CPU por GB de RSS em cada amostra (0 = sem atraso)
+
     por_tipo = {}
     for tipo in ["idle_baseline", "train", "val"]:
         ocorr = [f for f in fases if f["fase"] == tipo]
@@ -101,7 +118,10 @@ def analisar(prefixo):
             continue
         am = amostras.get(tipo, [])
         t_h = sum(f["dur_s"] for f in ocorr) / 3600
-        u_vcpu = media([x["proc_cpu_pct"] for x in am]) / 100      # 250% -> 2,5 vCPUs
+        u_bruto = media([x["proc_cpu_pct"] for x in am]) / 100     # 250% -> 2,5 vCPUs
+        # desconta a vCPU da própria telemetria: ocupação = custo da leitura / intervalo de 1 s (máx. 1)
+        u_tele = media([min(1.0, k_tele * x["proc_rss_gb"]) for x in am]) if k_tele else 0.0
+        u_vcpu = max(0.0, u_bruto - u_tele)
         mem_gb = media([x["proc_pss_gb"] for x in am])
         u_gpu = media([x["gpu_util_pct"] for x in am]) / 100
         rede_gb = 0.0
@@ -123,7 +143,7 @@ def analisar(prefixo):
         gpu_nvml = sum(f["energia_gpu_j"] for f in ocorr) / 3.6e6
         por_tipo[tipo] = {
             "ocorrencias": len(ocorr), "dur_s": t_h * 3600, "amostras": len(am),
-            "u_vcpu": u_vcpu, "mem_pss_gb": mem_gb, "u_gpu": u_gpu, "rede_no_gb": rede_gb,
+            "u_vcpu": u_vcpu, "u_vcpu_bruto": u_bruto, "u_vcpu_telemetria": u_tele, "mem_pss_gb": mem_gb, "u_gpu": u_gpu, "rede_no_gb": rede_gb,
             "kwh_ccf": e, "kwh_ccf_total_com_pue": total,
             "kwh_gpu_nvml": gpu_nvml, "potencia_media_nvml_w": gpu_nvml * 3.6e6 / (t_h * 3600),
             "erro_gpu_ccf_vs_nvml_pct": 100 * (e["gpu"] - gpu_nvml) / gpu_nvml if gpu_nvml else None,
@@ -132,15 +152,17 @@ def analisar(prefixo):
         }
         if base is not None:
             p = potencia_media(serie, [(f["inicio"], f["fim"]) for f in ocorr])
-            delta = p - base
+            delta_bruto = p - base
+            # tira a parte da telemetria supondo o mesmo custo em W para cada vCPU ocupada
+            delta = delta_bruto * u_vcpu / u_bruto if u_bruto > 0.1 else delta_bruto
             por_tipo[tipo]["rapl"] = {
-                "potencia_no_w": p, "acima_da_base_w": delta,
+                "potencia_no_w": p, "acima_da_base_bruto_w": delta_bruto, "acima_da_base_w": delta,
                 "kwh_cpu_dram": delta * t_h / 1000,          # energia de CPU + DRAM atribuída a este treino
                 "w_por_vcpu": delta / u_vcpu if u_vcpu > 0.1 else None,
             }
     res = {"execucao": Path(prefixo).name, "gpu": no["gpu_nome"], "p_min_w": p_min, "p_max_w": p_max,
            "origem_p_max": origem_pmax, "n_vcpu": n_vcpu, "armazenamento_tb": armaz_tb,
-           "pue": K["datacenter"]["pue"], "fases": por_tipo,
+           "pue": K["datacenter"]["pue"], "fases": por_tipo, "custo_telemetria_s_por_gb": k_tele,
            "n_img_treino_processadas": meta["n_treino"] // a["batch"] * a["batch"] * a["epocas"]}
     if base is not None:
         res["rapl"] = base_info
@@ -173,6 +195,10 @@ for fases in sorted(Path(args.pasta).glob("run_*_fases.jsonl")):
     if "j_por_imagem_nvml" in r:
         print(f"treino: {r['j_por_imagem_nvml']:.2f} J/imagem (GPU, NVML) | "
               f"{r['j_por_imagem_ccf']:.2f} J/imagem (CCF total com PUE)")
+    if r["custo_telemetria_s_por_gb"]:
+        print(f"telemetria (leitura do PSS): {r['custo_telemetria_s_por_gb'] * 1e3:.1f} ms por GB de RSS -> "
+              + ", ".join(f"{t} {f['u_vcpu_telemetria']:.2f} de {f['u_vcpu_bruto']:.2f} vCPU"
+                          for t, f in r["fases"].items()) + " (descontado)")
     if "rapl" in r:
         b = r["rapl"]
         print(f"RAPL do nó: base {b['base_w']:.1f} W (antes {b['base_antes_w']:.1f}, depois {b['base_depois_w']:.1f}, "
@@ -180,7 +206,8 @@ for fases in sorted(Path(args.pasta).glob("run_*_fases.jsonl")):
         for tipo, f in r["fases"].items():
             x = f["rapl"]
             wv = f"{x['w_por_vcpu']:.1f} W/vCPU" if x["w_por_vcpu"] else "-"
-            print(f"  {tipo:<14}{x['potencia_no_w']:>7.1f} W  acima da base {x['acima_da_base_w']:+6.1f} W  {wv:>13}"
+            print(f"  {tipo:<14}{x['potencia_no_w']:>7.1f} W  acima da base {x['acima_da_base_w']:+6.1f} W"
+                  f" (bruto {x['acima_da_base_bruto_w']:+5.1f})  {wv:>13}"
                   f"  CPU+DRAM {x['kwh_cpu_dram']*1e3:6.2f} Wh  (CCF CPU dinâmico {f['kwh_ccf_cpu_dinamico']*1e3:5.2f} Wh)")
         print(f"treino medido (NVML + RAPL): {r['kwh_medido_treino']*1e3:.2f} Wh | {r['j_por_imagem_medido']:.2f} J/imagem")
     else:
